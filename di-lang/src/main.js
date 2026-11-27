@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as SU from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import A from './assets.gen.js';
-import { U, L, ARROWS, ST, T_END, WIND, A as AN, CAPS, CAM, fireT, PART, ENV } from './sim.js';
+import { U, L, ARROWS, ST, T_END, WIND, A as AN, CAPS, CAM, fireT, PART, ENV, IMPACT } from './sim.js';
 
 const Q = new URLSearchParams(location.hash.slice(1)), CAPM = Q.has('cap'); if (CAPM) document.body.classList.add('cap');
 const PI = Math.PI, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), $ = id => document.getElementById(id);
@@ -70,9 +70,46 @@ const water = new THREE.Mesh(new THREE.PlaneGeometry(1500, 150).rotateX(-PI / 2)
 
 // ---------- vật thể tĩnh (instanced) ----------
 function propGeo(key, size, by = 'w') { const o = SU.clone(LIB[key].scene); const root = new THREE.Group(); root.add(o); root.updateMatrixWorld(true); let b = new THREE.Box3().setFromObject(root), s = b.getSize(V3()); const k = size / (by === 'h' ? s.y : Math.max(s.x, s.z)); o.scale.setScalar(k); root.updateMatrixWorld(true); b = new THREE.Box3().setFromObject(root); o.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); root.updateMatrixWorld(true); return bakeGeo([root]); }
+
+// ---------- tháp canh gỗ cao ~13m, cổng trại gỗ mộc + hai cánh cửa (dựng thủ tục) ----------
+function cbox(parts, w, h, d, pos, col, rot = [0, 0, 0]) { const g = new THREE.BoxGeometry(w, h, d); g.deleteAttribute('uv'); if (rot[0] || rot[1] || rot[2]) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot))); g.translate(...pos); const c = new THREE.Color(col), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); parts.push(g.index ? g.toNonIndexed() : g); }
+function ccone(parts, r, h, pos, col, seg = 4, ry = PI / 4) { const g = new THREE.ConeGeometry(r, h, seg); g.rotateY(ry); g.deleteAttribute('uv'); g.translate(...pos); const c = new THREE.Color(col), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); parts.push(g.index ? g.toNonIndexed() : g); }
+const WOOD = [0x6a4a2c, 0x7a5834, 0x5c3f25, 0x86643b];
+function makeTowerGeo() { const p = [], H = 11, PL = 9.0;
+  for (const [x, z] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) cbox(p, 0.55, H, 0.55, [x, H / 2, z], WOOD[0]);
+  for (const y of [2.6, 5.6, 8.6]) { cbox(p, 4.6, 0.26, 0.26, [0, y, -2], WOOD[2]); cbox(p, 4.6, 0.26, 0.26, [0, y, 2], WOOD[2]); cbox(p, 0.26, 0.26, 4.6, [-2, y, 0], WOOD[2]); cbox(p, 0.26, 0.26, 4.6, [2, y, 0], WOOD[2]); }
+  for (const [y0, y1] of [[0, 2.6], [2.6, 5.6], [5.6, 8.6]]) { const L = Math.hypot(4, y1 - y0), a = Math.atan2(y1 - y0, 4), ym = (y0 + y1) / 2;
+    cbox(p, L, 0.2, 0.2, [0, ym, -2.02], WOOD[1], [0, 0, a]); cbox(p, L, 0.2, 0.2, [0, ym, 2.02], WOOD[1], [0, 0, -a]); cbox(p, 0.2, 0.2, L, [-2.02, ym, 0], WOOD[1], [-a, 0, 0]); cbox(p, 0.2, 0.2, L, [2.02, ym, 0], WOOD[1], [a, 0, 0]); }
+  cbox(p, 5.2, 0.3, 5.2, [0, PL + 0.15, 0], WOOD[3]);
+  for (const [x, z, w, d] of [[0, -2.5, 5.2, 0.14], [0, 2.5, 5.2, 0.14], [-2.5, 0, 0.14, 5.2], [2.5, 0, 0.14, 5.2]]) { cbox(p, w, 0.14, d, [x, PL + 0.75, z], WOOD[2]); cbox(p, w, 0.14, d, [x, PL + 1.2, z], WOOD[2]); }
+  for (const [x, z] of [[-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5], [2.5, 2.5]]) { cbox(p, 0.26, 3.2, 0.26, [x, PL + 1.75, z], WOOD[0]); }
+  ccone(p, 4.3, 1.9, [0, PL + 3.35 + 0.95, 0], 0x5a2a1c); cbox(p, 5.4, 0.18, 5.4, [0, PL + 3.35, 0], WOOD[2]);
+  return mergeGeometries(p); }
+function makeGateGeo() { const p = []; // rộng 10 (cột ở x=±4.6), cao ~11, độ dày z=1
+  for (const x of [-4.6, 4.6]) { cbox(p, 0.95, 9.4, 0.95, [x, 4.7, 0], WOOD[0]); cbox(p, 1.25, 0.45, 1.25, [x, 0.22, 0], 0x5a5750); cbox(p, 1.2, 0.3, 1.2, [x, 9.55, 0], WOOD[2]); }
+  cbox(p, 10.8, 0.85, 1.0, [0, 9.0, 0], WOOD[2]); cbox(p, 11.6, 0.5, 1.2, [0, 9.95, 0], WOOD[3]);
+  for (const x of [-3.2, 3.2]) cbox(p, 0.35, 1.6, 0.35, [x, 8.1, 0.0], WOOD[1]);
+  cbox(p, 4.0, 0.35, 1.5, [0, 10.45, 0], WOOD[0]); ccone(p, 3.6, 1.3, [0, 11.3, 0], 0x6a2a1c, 4, PI / 4);
+  for (const sx of [-1, 1]) cbox(p, 0.5, 2.4, 0.2, [sx * 3.4, 10.6, 0.65], 0xb02818);   // dải cờ đỏ hai bên
+  return mergeGeometries(p); }
+function makeDoorGeo() { const p = [], W = 4.0, Hh = 7.6; // gốc bản lề ở x=0, mở về +x
+  for (let i = 0; i < 6; i++) cbox(p, W / 6 - 0.03, Hh, 0.32, [W / 12 + i * W / 6, Hh / 2 + 0.1, 0], WOOD[(i + 1) % 4]);
+  for (const y of [1.2, 3.8, 6.4]) cbox(p, W, 0.3, 0.14, [W / 2, y, 0.24], 0x34322f);
+  cbox(p, 0.22, 0.5, 0.22, [W - 0.35, 3.8, 0.3], 0x8a7a4a);
+  return mergeGeometries(p); }
+
+// ---------- rào chông: cọc gỗ vót nhọn chĩa NGHIÊNG ra ngoài (+z cục bộ), khiên gỗ dựng ở chân, dây buộc ----------
+function makeChevauxGeo() { const p = [], C = [0x5a4126, 0x6a4c2c, 0x4a361f, 0x76583a];
+  for (let i = 0; i < 9; i++) { const x = -2.4 + i * 0.6, h = 3.0 + ((i * 37) % 7) * 0.09, lean = 0.5 + ((i * 53) % 5) * 0.035, parts = []; cbox(parts, 0.27, h, 0.27, [0, h / 2, 0], C[i % 3]); ccone(parts, 0.2, 0.7, [0, h + 0.3, 0], 0x8a6a3e, 5, 0);
+    const g = mergeGeometries(parts); g.applyMatrix4(new THREE.Matrix4().makeRotationX(lean)); g.translate(x, 0, -0.55); p.push(g); }
+  for (const x of [-2.2, -0.7, 0.8, 2.2]) cbox(p, 0.32, 3.4, 0.32, [x, 1.7, -1.5], C[2]);
+  for (const y of [0.9, 2.1]) cbox(p, 5.2, 0.18, 0.2, [0, y, -0.95], C[1]);
+  for (const x of [-1.15, 1.2]) { const parts = []; for (let j = 0; j < 3; j++) cbox(parts, 0.4, 1.7, 0.11, [(j - 1) * 0.41, 0.85, 0], C[(j + 1) % 4]); cbox(parts, 1.3, 0.12, 0.14, [0, 1.15, 0.07], 0x34322f); const g = mergeGeometries(parts); g.applyMatrix4(new THREE.Matrix4().makeRotationX(-0.28)); g.translate(x, 0, 0.95); p.push(g); }
+  return mergeGeometries(p); }
+function makeTorchGeo() { const p = []; cbox(p, 0.1, 2.5, 0.1, [0, 1.25, 0], 0x5a3c22); cbox(p, 0.24, 0.34, 0.24, [0, 2.6, 0], 0x2a2018); return mergeGeometries(p); }
 const P = {
   tent: propGeo('tent', 5.5), ctent: propGeo('ctent', 10), cart: propGeo('cart', 4.2), chariot: propGeo('chariot', 5.6), drum: propGeo('drum', 2.6, 'h'), banner: propGeo('banner', 8, 'h'),
-  tree: [propGeo('tree1', 11, 'h'), propGeo('tree2', 9, 'h'), propGeo('bamboo', 8, 'h')], peak: propGeo('peak', 80, 'h'), barge: propGeo('barge', 17), granary: propGeo('granary', 7.5), pal: propGeo('palisade', 5.2), tower: propGeo('tower', 7.5, 'h'), gate: propGeo('gate', 9.5), hay: propGeo('hay', 2.6) };
+  tree: [propGeo('tree1', 11, 'h'), propGeo('tree2', 9, 'h'), propGeo('bamboo', 8, 'h')], peak: propGeo('peak', 80, 'h'), barge: propGeo('barge', 17), granary: propGeo('granary', 7.5), pal: makeChevauxGeo(), torch: makeTorchGeo(), tower: makeTowerGeo(), gate: makeGateGeo(), door: makeDoorGeo(), hay: propGeo('hay', 2.6) };
 const mkInst = (geo, n) => { const m = new THREE.InstancedMesh(geo, baseMat, Math.max(1, n)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, WHITE); scene.add(m); return m; };
 const _M = new THREE.Matrix4(), _Q = new THREE.Quaternion(), _E = new THREE.Euler(), _P = V3(), _S = V3(), _C = new THREE.Color(), CHAR = new THREE.Color(0.14, 0.11, 0.095);
 const matr = (x, y, z, yaw, s = 1, sy = s, rx = 0, rz = 0) => { _E.set(rx, yaw, rz, 'YXZ'); _Q.setFromEuler(_E); _P.set(x, y, z); _S.set(s, sy, s); return _M.compose(_P, _Q, _S); };
@@ -81,19 +118,19 @@ const sets = []; // {mesh, items, kind}
 const reg = (geo, items, kind) => { const mesh = mkInst(geo, items.length); sets.push({ mesh, items, kind }); return mesh; };
 reg(P.tent, L.tents.filter(o => !o.big), 'tent'); reg(P.ctent, L.tents.filter(o => o.big), 'tent'); reg(P.cart, L.carts, 'cart'); reg(P.chariot, L.chariots, 'cart'); reg(P.drum, L.drums, 'static'); reg(P.pal, L.walls.filter(o => o.kind === 'pal'), 'pal'); reg(P.tower, L.walls.filter(o => o.kind === 'tower'), 'tower'); reg(P.gate, L.walls.filter(o => o.kind === 'gate'), 'gate'); reg(P.granary, L.granaries, 'granary'); reg(P.banner, L.banners, 'banner');
 for (let k = 0; k < 3; k++) reg(P.tree[k], L.trees.filter(o => o.kind === k), 'tree'); reg(P.peak, L.peaks, 'static');
-const wuchMesh = mkInst(P.chariot, Math.max(1, L.wuch.length)), boatMesh = mkInst(P.barge, L.boats.length), oxMesh = mkInst(propGeo('oxcart', 6.5), L.ox.length), hayMesh = mkInst(P.hay, L.ox.length);
+const torchMesh = mkInst(P.torch, Math.max(1, L.torches.length)), stuckMesh = mkInst(ARROW_GEO, Math.max(1, L.stuck.length)), doorMesh = mkInst(P.door, 2), wuchMesh = mkInst(P.chariot, Math.max(1, L.wuch.length)), boatMesh = mkInst(P.barge, L.boats.length), oxMesh = mkInst(propGeo('oxcart', 6.5), L.ox.length), hayMesh = mkInst(P.hay, L.ox.length);
 for (const o of L.ox) o.y = 0;
-for (const o of L.granaries) { o.h = 6; } for (const o of L.walls) o.h = o.kind === 'gate' ? 8 : o.kind === 'tower' ? 6 : 3;
+for (const o of L.granaries) { o.h = 6; } for (const o of L.walls) o.h = o.kind === 'gate' ? 9 : o.kind === 'tower' ? 11 : 3;
 const flam = [...L.tents, ...L.carts, ...L.chariots, ...L.trees, ...L.ox, ...L.granaries, ...L.walls].filter(o => o.ign < 200); for (const o of flam) if (o.h === undefined) o.h = o.big ? 5 : o.kind !== undefined ? [11, 9, 8][o.kind] * o.s : o.big ? 9 : o.rot !== undefined && L.chariots.includes(o) ? 3 : L.carts.includes(o) ? 2.4 : 3.2;
 for (const { items } of sets) for (const o of items) o.y = G(o.x, o.z);
 for (const o of flam) o.y = G(o.x, o.z);
-{ const cs = new Set(L.carts), hs = new Set(L.chariots), ts = new Set(L.tents), os = new Set(L.ox), gs = new Set(L.granaries), ws = new Set(L.walls); for (const o of flam) { o.cart = cs.has(o); o.struct = o.kind === undefined; o.r = ws.has(o) ? (o.kind === 'gate' ? 3.8 : o.kind === 'tower' ? 2.4 : 1.8) : gs.has(o) ? 3.4 : o.big ? 4.2 : ts.has(o) ? 2.4 : cs.has(o) ? 1.9 : hs.has(o) ? 2.3 : os.has(o) ? 2 : 2; } }
+{ const cs = new Set(L.carts), hs = new Set(L.chariots), ts = new Set(L.tents), os = new Set(L.ox), gs = new Set(L.granaries), ws = new Set(L.walls); for (const o of flam) { o.cart = cs.has(o); o.struct = o.kind === undefined; o.r = ws.has(o) ? (o.kind === 'gate' ? 4.4 : o.kind === 'tower' ? 2.6 : 1.8) : gs.has(o) ? 3.4 : o.big ? 4.2 : ts.has(o) ? 2.4 : cs.has(o) ? 1.9 : hs.has(o) ? 2.3 : os.has(o) ? 2 : 2; } }
 function oxPos(o, t) { const k = o.tr; let j = 0; while (j < k.length - 2 && k[j + 1][0] <= t) j++; const a = k[j], b = k[j + 1], u = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0])) : 0; o.x = lerp(a[1], b[1], u); o.z = lerp(a[2], b[2], u); o.y = G(o.x, o.z); o.mv = u > 0 && u < 1; { const dx = b[1] - a[1], dz = b[2] - a[2]; if (dx * dx + dz * dz > 0.01) o.yaw = Math.atan2(dx, dz); else if (o.yaw === undefined) o.yaw = 0; } }
 for (const a of ARROWS) { a.y0 = G(a.x0, a.z0); a.y1 = G(a.x1, a.z1); }
 function updProps(t) {
   for (const { mesh, items, kind } of sets) { items.forEach((o, i) => { const y = o.y, s = o.s || 1; let col = WHITE, sy = s, sw = 0;
     if (kind === 'banner') { const wind = 0.05 + 0.1 * sm(10, 14, t); sw = Math.sin(t * 2.2 + o.ph) * wind; col = SIDEC[o.side]; }
-    if (o.ign !== undefined && o.ign < 200) { const b = clamp((t - o.ign) / (o.burn * (kind === 'tree' ? 0.6 : kind === 'granary' ? 0.55 : 0.35))), done = clamp((t - o.ign - o.burn) / 8); if (b > 0) { _C.copy(WHITE).lerp(CHAR, b * 0.93); col = _C; } if (kind === 'tent' || kind === 'cart') sy = s * (1 - 0.65 * done); if (kind === 'granary') sy = s * (1 - 0.12 * done); if (kind === 'tower') sy = s * (1 - 0.3 * done); if (kind === 'gate' && t >= o.ign) sy = s * (1 - 0.82 * clamp((t - o.ign) / 0.5)); if (kind === 'tree') sy = s * (1 - 0.25 * done); }
+    if (o.ign !== undefined && o.ign < 200) { const b = clamp((t - o.ign) / (o.burn * (kind === 'tree' ? 0.6 : kind === 'granary' ? 0.55 : 0.35))), done = clamp((t - o.ign - o.burn) / 8); if (b > 0) { _C.copy(WHITE).lerp(CHAR, b * 0.93); col = _C; } if (kind === 'tent' || kind === 'cart') sy = s * (1 - 0.65 * done); if (kind === 'granary') sy = s * (1 - 0.12 * done); if (kind === 'tower') sy = s * (1 - 0.3 * done); if (kind === 'gate') sy = s * (1 - 0.1 * clamp((t - o.ign - 12) / 6)); if (kind === 'tree') sy = s * (1 - 0.25 * done); }
     const bs = o.ign !== undefined && o.ign < 200 && (kind === 'tent' || kind === 'cart' || kind === 'granary' || kind === 'tower' || kind === 'gate') ? clamp((t - o.ign - o.burn * 0.5) / (o.burn * 0.5 + 6)) * (kind === 'granary' ? 0.35 : 1) : 0; mesh.setMatrixAt(i, matr(o.x, y - 0.05 - bs * 0.5, o.z, o.rot || 0, s, sy, bs * 0.12 * Math.sin(o.x), sw + bs * 0.15 * Math.cos(o.z))); mesh.setColorAt(i, col); });
     mesh.count = items.length; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
   L.ox.forEach((o, i) => { oxPos(o, t); const a = t - o.ign, b = clamp(a / 20); _C.copy(WHITE).lerp(CHAR, b * 0.9); oxMesh.setMatrixAt(i, matr(o.x, o.y + (o.mv ? Math.abs(Math.sin(t * 9 + i)) * 0.12 : 0), o.z, o.yaw, 1, 1 - 0.3 * clamp((a - o.burn) / 8), 0, o.mv ? Math.sin(t * 7 + i) * 0.04 : 0)); oxMesh.setColorAt(i, _C); const hf = Math.min(1, Math.max(0, 1 - (a - o.burn * 0.5) / (o.burn * 0.5))), hs = (a > 0 ? Math.max(0.15, hf) : 1) * 1.0; hayMesh.setMatrixAt(i, matr(o.x - Math.sin(o.yaw) * 1.5, o.y + 1.55 + (o.mv ? Math.abs(Math.sin(t * 9 + i)) * 0.1 : 0), o.z - Math.cos(o.yaw) * 1.5, o.yaw, 1, hs, PI / 2, 0)); hayMesh.setColorAt(i, _C); });
@@ -104,6 +141,11 @@ function updProps(t) {
     for (let side = -1; side <= 1; side += 2) { const lat = side * 0.75 + (run > 0 ? side * run * 1.3 : 0), fwd = 4.0 + (run > 0 ? run * 9 : 0), x = o.x + fx * fwd + rx * lat, z = o.z + fz * fwd + rz * lat, a = moving ? HP.Run : HP.Idle, off = hash(i, side + 5), rate = run > 0 ? 1.3 : 1.15,
         fr = Math.floor((((t * rate / a.dur + off) % 1) + 1) % 1 * a.n) % a.n; a.pool.add(fr, matr(x, G(x, z) + (moving ? Math.abs(Math.sin(t * 8 + i)) * 0.06 : 0), z, o.yaw + (run > 0 ? side * Math.min(0.5, run * 0.2) : 0)), WHITE); } });
   HP.Run.pool.end(); HP.Idle.pool.end();
+  L.torches.forEach((o, i) => { torchMesh.setMatrixAt(i, matr(o.x, G(o.x, o.z) + o.y, o.z, 0, 1)); torchMesh.setColorAt(i, WHITE); }); torchMesh.count = L.torches.length; torchMesh.instanceMatrix.needsUpdate = true; if (torchMesh.instanceColor) torchMesh.instanceColor.needsUpdate = true;
+  L.stuck.forEach((o, i) => { const on = t >= o.t0; stuckMesh.setMatrixAt(i, matr(o.x, G(o.x, o.z) + o.y, o.z, o.yaw, on ? 1 : 0.001, on ? 1 : 0.001, o.pitch, 0)); _C.setRGB(0.55, 0.42, 0.3); stuckMesh.setColorAt(i, _C); }); stuckMesh.count = L.stuck.length; stuckMesh.instanceMatrix.needsUpdate = true; if (stuckMesh.instanceColor) stuckMesh.instanceColor.needsUpdate = true;
+  { const g = L.walls.find(o => o.kind === 'gate'); if (g) { const tb = g.ign, u = clamp((t - tb) / 0.38), ang = u < 1 ? 1.45 * (1 - (1 - u) * (1 - u)) : 1.45 - 0.07 * Math.sin((t - tb - 0.38) * 5) * Math.exp(-(t - tb - 0.38) * 2.2), open = t >= tb ? ang : 0, yG = g.rot, gy = G(g.x, g.z), c = Math.cos(yG), sn = Math.sin(yG), bb = clamp((t - tb) / 8);
+      _C.copy(WHITE).lerp(CHAR, bb * 0.85);
+      [[-4.0, 0, -open, 0], [4.0, PI, open, 1]].forEach(([hx, flip, dpsi], di) => { const wx = g.x + hx * c, wz = g.z - hx * sn; doorMesh.setMatrixAt(di, matr(wx, gy - 0.05, wz, yG + dpsi + flip, 1, 1, 0, (t > tb ? (di ? 1 : -1) * 0.05 * Math.min(1, (t - tb) * 2) : 0))); doorMesh.setColorAt(di, _C); }); doorMesh.count = 2; doorMesh.instanceMatrix.needsUpdate = true; doorMesh.instanceColor.needsUpdate = true; } }
   L.wuch.forEach((c, i) => { const k = c.tr; let j = 0; while (j < k.length - 2 && k[j + 1][0] <= t) j++; const a = k[j], b = k[j + 1], u = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0])) : 0, x = lerp(a[1], b[1], u), z = lerp(a[2], b[2], u); wuchMesh.setMatrixAt(i, matr(x, G(x, z) + (u > 0 && u < 1 ? Math.sin(t * 5 + i) * 0.04 : 0), z, c.yaw, 1)); wuchMesh.setColorAt(i, SIDEC[1]); });
   wuchMesh.count = L.wuch.length; wuchMesh.instanceMatrix.needsUpdate = true; if (wuchMesh.instanceColor) wuchMesh.instanceColor.needsUpdate = true;
   L.boats.forEach((b, i) => { const k = b.tr; let j = 0; while (j < k.length - 2 && k[j + 1][0] <= t) j++; const a = k[j], c = k[j + 1], u = c[0] > a[0] ? clamp((t - a[0]) / (c[0] - a[0])) : 0, x = lerp(a[1], c[1], u), z = lerp(a[2], c[2], u);
@@ -194,6 +236,18 @@ const ATK_N = 12;
 function bakeSpearAtk(tn) { const u = { root: new THREE.Group() }; u.obj = SU.clone(LIB.spear.scene); u.root.add(u.obj); scene.add(u.root); u.mx = new THREE.AnimationMixer(u.obj); u.bone = bonesOf(u.obj); const idle = clipOf('spear', 'Idle'); poseAt(u.mx, idle, 0.2); armLensOf(u); const geos = [];
   for (let f = 0; f < ATK_N; f++) { poseAt(u.mx, idle, 0.2); u.root.updateMatrixWorld(true); applySpearPose(u, spearPhase(f / ATK_N)); geos.push(bakeGeo([u.root], tn)); } scene.remove(u.root); return { geos, dur: 1 }; }
 
+// ---------- lính đánh trống: hai tay đánh dùi luân phiên ----------
+function bakeDrummer(tn) { const u = { root: new THREE.Group() }; u.obj = SU.clone(LIB.crossbow.scene); u.root.add(u.obj); scene.add(u.root); u.mx = new THREE.AnimationMixer(u.obj); u.bone = bonesOf(u.obj);
+  for (const n of ['attach-righthand', 'garment-quiver']) { const o = u.obj.getObjectByName(n); if (o) o.visible = false; }
+  const idle = clipOf('crossbow', 'Idle'); poseAt(u.mx, idle, 0.2); armLensOf(u);
+  const stick = () => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.6, 5), new THREE.MeshStandardMaterial({ color: 0x7a5a34 })); scene.add(m); return m; }, sR = stick(), sL = stick(), wp = n => u.bone[n].getWorldPosition(V3());
+  const gI = [], gD = []; u.root.updateMatrixWorld(true); gI.push(bakeGeo([u.root], tn)); const N = 8;
+  for (let f = 0; f < N; f++) { poseAt(u.mx, idle, 0.2); u.root.updateMatrixWorld(true); const ph = f / N * 2 * PI;
+    ikArm(u.bone.RightArm, u.bone.RightForeArm, u.bone.RightHand, V3(-0.2, 1.3 + 0.22 * Math.sin(ph), 0.5), V3(-0.5, -0.6, -0.2), u.lenR[0], u.lenR[1]); ikArm(u.bone.LeftArm, u.bone.LeftForeArm, u.bone.LeftHand, V3(0.2, 1.3 + 0.22 * Math.sin(ph + PI), 0.5), V3(0.5, -0.6, -0.2), u.lenL[0], u.lenL[1]); u.obj.updateMatrixWorld(true);
+    const dir = V3(0, -0.28, 1).normalize(); for (const [m, h] of [[sR, 'RightHand'], [sL, 'LeftHand']]) { m.position.copy(wp(h)).addScaledVector(dir, 0.2); m.quaternion.setFromUnitVectors(V3(0, 1, 0), dir); m.updateMatrixWorld(true); }
+    gD.push(bakeGeo([u.root, sR, sL], tn)); }
+  scene.remove(u.root, sR, sL); return { Idle: { geos: gI, dur: 1 }, Drum: { geos: gD, dur: 0.55 } }; }
+
 function bakeHorseOnly() { const h = { root: new THREE.Group() }; h.obj = SU.clone(LIB.horse.scene); h.obj.scale.setScalar(HORSE_S / 0.85); h.root.add(h.obj); scene.add(h.root); h.mx = new THREE.AnimationMixer(h.obj); const out = {};
   for (const k of ['Idle', 'Run']) { const c = clipOf('horse', k), geos = []; for (let f = 0; f < FR[k]; f++) { poseAt(h.mx, c, c.duration * f / FR[k]); h.root.updateMatrixWorld(true); geos.push(bakeGeo([h.root], null)); } out[k] = { pool: new Pool(geos, L.ox.length * 2 + 2), dur: c.duration, n: geos.length }; }
   scene.remove(h.root); return out; }
@@ -201,7 +255,7 @@ say('nướng tư thế…'); await new Promise(r => setTimeout(r, 30));
 const HP = bakeHorseOnly();
 const cnt = (s, t) => U.filter(u => u.side === s && u.type === t).length, POOLS = [0, 1].map(s => { const sp = bakeSoldier('spear', SIDE_TINT[s]), ar = bakeSoldier('crossbow', SIDE_TINT[s]), cv = bakeCav(SIDE_TINT[s]), mk = (set, n) => { const o = {}; for (const k in set) o[k] = { pool: new Pool(set[k].geos, n + 2), dur: set[k].dur, n: set[k].geos.length }; return o; };
   const ai = bakeAim(SIDE_TINT[s]), bowSet = mk(ar, cnt(s, 'bow')); bowSet.Aim = { pool: new Pool(ai.geos, cnt(s, 'bow') + 2), dur: 1, n: AIM_N, tips: ai.tips };
-  return { spear: mk(sp, cnt(s, 'spear')), bow: bowSet, cav: mk(cv, cnt(s, 'cav')) }; });
+  return { spear: mk(sp, cnt(s, 'spear')), bow: bowSet, cav: mk(cv, cnt(s, 'cav')), drum: mk(bakeDrummer(SIDE_TINT[s]), cnt(s, 'drum') + 1) }; });
 const GOLD = new THREE.Color(1.7, 1.25, 0.35), SILV = new THREE.Color(1.05, 1.1, 1.5), HMAP = { luxun: 'wu', zhuran: 'wu', liubei: 'shu', fudong: 'shuSpear' };
 const mkP = (set, n) => { const o = {}; for (const k in set) o[k] = { pool: new Pool(set[k].geos, n), dur: set[k].dur, n: set[k].geos.length }; return o; };
 const HSETS = { wu: mkP(bakeCav(SILV), 4), shu: mkP(bakeCav(GOLD), 3), shuSpear: mkP(bakeSoldier('spear', GOLD), 3) }, HBANC = { luxun: [0.6, 0.85, 1.5], zhuran: [0.4, 0.7, 1.4], liubei: [1.5, 1.25, 0.4], fudong: [1.4, 0.4, 0.35] };
@@ -218,7 +272,7 @@ const FL = mkPts(34000, true), SMK = mkPts(16000, false), EMB = mkPts(7000, true
 const arrowLines = (() => { const g = new THREE.BufferGeometry(), n = 700, pos = new Float32Array(n * 6); g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xd8c8a0, transparent: true, opacity: 0.8 })); m.frustumCulled = false; scene.add(m); return { m, g, pos, n, k: 0 }; })();
 const burnList = [];
 function structFire(o, t, a, env, I, gale, seed) {
-  const R = o.r * 0.8, n = Math.round(Math.min(18, Math.max(8, 11 * R / 2.2))), boost = o.cart ? 1.35 : o.h === 4.5 ? 1.7 : 1, fl = 0.85 + 0.15 * Math.sin(t * 11 + seed);
+  const R = o.r * 0.8, n = Math.round(Math.min(18, Math.max(8, 11 * R / 2.2))), boost = o.cart ? 1.35 : o.h === 4.5 ? 2.3 : 1, fl = 0.85 + 0.15 * Math.sin(t * 11 + seed);
   if (env > 0.05) {
     for (let j = 0; j < n; j++) { const ph = (t * (1.1 + 0.9 * hash(seed, j)) + hash(seed + 5, j)) % 1, ang = hash(seed, j + 20) * 6.283, rad = Math.sqrt(hash(seed, j + 21)) * R, H = o.h * (0.8 + 1.2 * hash(seed, j + 9)) * env * boost,
         x = o.x + Math.cos(ang) * rad + WIND[0] * ph * H * 0.35 * gale, z = o.z + Math.sin(ang) * rad + WIND[1] * ph * H * 0.35 * gale, sway = Math.sin(t * 6 + j * 2 + seed) * 0.3 * ph;
@@ -232,17 +286,22 @@ function structFire(o, t, a, env, I, gale, seed) {
     for (let j = 0; j < 16; j++) { const ang = hash(seed, j + 80) * 6.283, sp = 5 + 9 * hash(seed, j + 81), vy = 7 + 9 * hash(seed, j + 82), al = 1 - a / 1.8;
       EMB.add(o.x + Math.cos(ang) * sp * a, o.y + 1.2 + vy * a - 4.9 * a * a, o.z + Math.sin(ang) * sp * a, 1.6 * al + 0.5, 1, 0.75 - 0.4 * a / 1.8, 0.25, al); } }
 }
+function gateBurst(o, t) { const a = t - o.ign; if (a < 0 || a > 1.7) return; const gy = o.y;
+  if (a < 0.45) FL.add(o.x + 1.5, gy + 3, o.z, 34 * (1 - a / 0.45), 1, 0.8, 0.4, 0.95 * (1 - a / 0.45));
+  for (let j = 0; j < 46; j++) { const h1 = hash(j, 91), h2 = hash(j, 92), h3 = hash(j, 93), ang = (h1 - 0.5) * 2.4, sp = 4 + 11 * h2, vy = 3 + 9 * h3, al = 1 - a / 1.7;
+    EMB.add(o.x + Math.cos(ang) * sp * a + 0.5, gy + 1.2 + vy * a - 4.9 * a * a, o.z + Math.sin(ang) * sp * a * 1.2 + (h1 - 0.5) * 6, 1.3 + h3 * 1.2, 1, 0.55 + 0.2 * h2, 0.22, al * 0.95); } }
 function updFire(t, gale) {
   burnList.length = 0; FL.begin(); SMK.begin(); EMB.begin();
   for (const o of flam) { const a = t - o.ign; if (a < 0 || a > o.burn + 30) continue; const env = a < 3 ? a / 3 : a < o.burn ? 1 : Math.max(0.0, 1 - (a - o.burn) / 8), smol = a > o.burn ? clamp(1 - (a - o.burn) / 30) * 0.35 : 0, I = Math.max(env, smol), big = o.kind !== undefined ? 1.2 : 1;
     if (env > 0.05) burnList.push(o);
-    const seed = (o.x * 7.1 + o.z * 3.3) | 0; if (o.struct) { structFire(o, t, a, env, I, gale, seed); continue; } const nF = env > 0.05 ? 3 : 0;
+    const seed = (o.x * 7.1 + o.z * 3.3) | 0; if (o.kind === 'gate') gateBurst(o, t); if (o.struct) { structFire(o, t, a, env, I, gale, seed); continue; } const nF = env > 0.05 ? 3 : 0;
     for (let j = 0; j < nF; j++) { const ph = (t * (0.9 + 0.5 * hash(seed, j)) + hash(seed + 5, j)) % 1, H = o.h * (0.3 + 0.3 * hash(seed, j + 9)) * env, x = o.x + (hash(seed, j + 20) - 0.5) * (o.kind !== undefined ? 4 : 3.4) + WIND[0] * ph * 2.5 * gale, z = o.z + (hash(seed, j + 30) - 0.5) * (o.kind !== undefined ? 4 : 3.4) + WIND[1] * ph * 2.5 * gale;
       FL.add(x, o.y + 0.8 + ph * H, z, (2.6 + 2.6 * hash(seed, j + 40)) * (1 - ph * 0.7) * env * big, 1, lerp(0.95, 0.25, ph), lerp(0.65, 0.04, ph), (1 - ph) * 0.7 * env); }
     for (let j = 0, nS = o.kind !== undefined ? (seed % 3 === 0 ? 2 : 0) : 3; j < nS; j++) { const life = 5, ph = ((t / life) * (0.8 + 0.4 * hash(seed, j + 50)) + hash(seed + 9, j)) % 1, y = o.h * 0.6 + ph * (30 + 40 * gale / 3), d = ph * life * gale * 1.6;
       SMK.add(o.x + WIND[0] * d + (hash(seed, j + 60) - 0.5) * 3, o.y + y, o.z + WIND[1] * d + (hash(seed, j + 70) - 0.5) * 3, (6 + ph * 22) * (0.6 + 0.4 * I), 0.16, 0.14, 0.13, (1 - ph) * 0.5 * I); } }
   const nb = burnList.length; if (nb) for (let i = 0; i < 2400; i++) { const o = burnList[(i * 7919) % nb], age = (t * 0.3 + hash(i, 3)) % 1, life = 7, d = age * life * gale; if (!o) continue;
     EMB.add(o.x + WIND[0] * d * 1.4 + Math.sin(t * 1.3 + i) * 3, o.y + 2 + age * (20 + 40 * hash(i, 5)), o.z + WIND[1] * d * 1.4 + Math.cos(t * 1.1 + i * 2) * 3, 1.0 + hash(i, 8) * 1.2, 1, 0.55, 0.15, (1 - age) * (0.5 + 0.5 * Math.sin(t * 9 + i))); }
+  for (let i = 0; i < L.torches.length; i++) { const o = L.torches[i], fl = 0.75 + 0.25 * Math.sin(t * 13 + i * 2.3) + 0.12 * Math.sin(t * 29 + i); FL.add(o.x + Math.sin(t * 7 + i) * 0.06, G(o.x, o.z) + o.y + 2.85, o.z, 1.6 * fl + 0.6, 1, 0.66, 0.2, 0.95); FL.add(o.x, G(o.x, o.z) + o.y + 2.9, o.z, 6 * fl, 1, 0.45, 0.1, 0.16); }
   FL.end(); SMK.end(); EMB.end();
   // đèn điểm theo cụm trại
   PL.forEach((l, i) => { const c = [AN.C1, AN.C2, AN.C3, AN.C4, AN.C5, AN.C6][i]; let s = 0; for (const o of burnList) if (Math.abs(o.x - c[0]) < 70) s++; l.intensity = Math.min(1, s / 12) * (300 + 50 * Math.sin(t * 7 + i * 3) + 25 * Math.sin(t * 13.7 + i)); });
@@ -263,13 +322,13 @@ function sample(u, t) { const k = u.tr; let i = 0, lo = 0, hi = k.length - 2; if
   return { i, face: a[4], x: lerp(a[1], b[1], w), z: lerp(a[2], b[2], w), st: a[3], vx: d > 0 ? (b[1] - a[1]) / d : 0, vz: d > 0 ? (b[2] - a[2]) / d : 0, t0: a[0] }; }
 const SHU = $('cs'), WUE = $('cw');
 function updUnits(t) { for (const p of ALLP) p.begin(); const col = WHITE; let sa = 0, wa = 0;
-  for (const u of U) { const dead = t >= u.dead, s = sample(u, dead ? u.dead : t), P = u.hero ? HSETS[HMAP[u.hero]] : POOLS[u.side][u.type], hs = u.hero ? 1.18 : 1, off = hash01(u.id), y = G(s.x, s.z), sp = Math.hypot(s.vx, s.vz);
+  for (const u of U) { const dead = t >= u.dead, s = sample(u, dead ? u.dead : t), P = u.hero ? HSETS[HMAP[u.hero]] : POOLS[u.side][u.type], hs = u.hero ? 1.18 : 1, off = hash01(u.id), y = G(s.x, s.z) + (u.elev ? u.elev * (dead ? 1 - Math.min(1, Math.max(0, (t - u.dead) / 0.9)) ** 2 : 1) : 0), sp = Math.hypot(s.vx, s.vz);
     if (!dead) u.side ? wa++ : sa++;
     let yaw; if (sp > 0.3) yaw = Math.atan2(s.vx, s.vz); else if (s.face !== undefined) yaw = s.face; else { const m = lastMoveYaw(u, s.i); yaw = m !== undefined ? m : u.face; }
     // quay thân mượt (yaw ghi nhớ theo hướng đi gần nhất)
     let anim = 'Idle', rate = 1, lunge = 0, pitch = 0, lift = 0, roll = 0, st = dead ? ST.DEAD : s.st;
     if (st === ST.WALK) { anim = 'Walk'; rate = clamp(sp / (u.type === 'cav' ? 3.5 : 1.8), 0.6, 1.6); } else if (st === ST.RUN) { anim = 'Run'; rate = clamp(sp / (u.type === 'cav' ? 11.5 : 5.5), 0.6, 1.5); }
-    else if (st === ST.ATK) { if (u.type === 'spear') anim = 'Atk'; else if (u.type === 'cav') { anim = sp > 1.5 ? 'RAtk' : 'RAtkI'; rate = sp > 1.5 ? clamp(sp / 11.5, 0.7, 1.4) : 1; } }
+    else if (st === ST.ATK) { if (u.type === 'spear') anim = 'Atk'; else if (u.type === 'cav') { anim = sp > 1.5 ? 'RAtk' : 'RAtkI'; rate = sp > 1.5 ? clamp(sp / 11.5, 0.7, 1.4) : 1; } else if (u.type === 'drum') anim = 'Drum'; }
     else if (st === ST.AIM) { pitch = 0; }
     let aimF = -1; if (u.type === 'bow' && !dead && u.vols && (st === ST.AIM || st === ST.ATK)) { for (const vt of u.vols) { const dt = t - vt; if (dt >= -1.8 && dt < 0.7) { aimF = dt < 0 ? Math.min(9, Math.floor((dt + 1.8) / 1.8 * 10)) : dt < 0.1 ? 10 : dt < 0.3 ? 11 : dt < 0.5 ? 12 : 13; break; } } if (aimF < 0) aimF = 0; anim = 'Aim'; }
     let mat;
@@ -289,7 +348,7 @@ const camPos = V3(), camTgt = V3(), _a = V3(), _b = V3();
 const CO = Q.has('cam') ? Q.get('cam').split(',').map(Number) : null;
 function camAt(t) { if (CO) { camPos.set(CO[0], CO[1], CO[2]); camTgt.set(CO[3], CO[4], CO[5]); return; } let i = 0; while (i < CAM.length - 2 && CAM[i + 1][0] <= t) i++; const a = CAM[i], b = CAM[Math.min(i + 1, CAM.length - 1)], u = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0])) : 0, e = u * u * (3 - 2 * u);
   camPos.set(...a[1]).lerp(_a.set(...b[1]), e); camTgt.set(...a[2]).lerp(_b.set(...b[2]), e);
-  const sh = (sm(26.5, 28, t) * (1 - sm(37, 39, t)) * 0.2 + sm(53, 55, t) * (1 - sm(62, 64, t)) * 0.3 + sm(85, 87, t) * (1 - sm(95, 96, t)) * 0.35) * (CAPM ? 0.6 : 1);
+  const sh = (sm(26.5, 28, t) * (1 - sm(37, 39, t)) * 0.2 + sm(53, 55, t) * (1 - sm(62, 64, t)) * 0.3 + sm(85, 87, t) * (1 - sm(95, 96, t)) * 0.35) * (CAPM ? 0.6 : 1) + (IMPACT !== null && t > IMPACT && t < IMPACT + 1.8 ? 0.9 * Math.exp(-(t - IMPACT) * 2.6) : 0);
   camPos.x += sh * (Math.sin(t * 31) + Math.sin(t * 17.3)) * 0.5; camPos.y += sh * Math.sin(t * 23.7) * 0.5; camPos.z += sh * Math.cos(t * 27) * 0.5; camPos.y = Math.max(camPos.y, G(camPos.x, camPos.z) + 1.8); }
 const capEl = $('cap'), titleEl = $('title'), fadeEl = $('fade'), TL = ['TRẬN DI LĂNG', 'Hào Đình · Năm 222 — Lục Tốn hỏa công liên doanh của Lưu Bị'];
 function updEnv(t, nb) { const k = ENV ? lerp(ENV.k0, ENV.k1, clamp(t / T_END)) : sm(34, 80, t), glow = clamp(nb / 90) , gale = ENV ? 3.2 : 1 + 2.2 * sm(10, 16, t);

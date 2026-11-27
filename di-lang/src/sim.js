@@ -3,7 +3,8 @@
 const _H = typeof location !== 'undefined' ? new URLSearchParams(location.hash.slice(1)) : new URLSearchParams(typeof process !== 'undefined' && process.env.PART ? 'part=' + process.env.PART : '');
 export const PART = _H.get('part') || 'v2';   // 'v2' = bản dài cũ; '2' = Phần 2 (kịch bản V3): Đột kích trại chính
 export const T_END = PART === '2' ? 22 : 110, SEED = 22206;
-export const ENV = PART === '2' ? { k0: 0.34, k1: 0.55, title: 'PHẦN 2 — ĐỘT KÍCH TRẠI CHÍNH' } : null;
+export const IMPACT = PART === '2' ? 12 + (316 - 262) / 14.5 : null;   // giây xe cỏ đầu tiên húc cổng
+export const ENV = PART === '2' ? { k0: 0.62, k1: 0.82, title: 'PHẦN 2 — ĐỘT KÍCH TRẠI CHÍNH' } : null;
 export const ST = { IDLE: 0, WALK: 1, RUN: 2, ATK: 3, AIM: 4, DEAD: 5 };
 export const WIND = [-0.82, -0.57];
 export const A = { C1: [210, 15], C2: [100, 20], C3: [-20, 10], C4: [-150, 0], C5: [-280, -30], C6: [-410, -60], WU_HQ: [440, 30], LU_HILL: [460, 70], WU_LINE: [285, 20], PASS: [140, 195], MAAN: [-340, 160], REAR: [-270, 45], SHU_NAVY: [-220, -275], WU_NAVY0: [380, -200], WU_NAVY1: [-120, -195], EXIT: [-590, -40], EPI: [40, 80] };
@@ -33,10 +34,16 @@ for (let k = 0; k < 6; k++) put(L.carts, { x: 202 + (k % 3) * 8 + rr(-1, 1), z: 
 for (const [x, z] of [[180, -5], [180, 9], [194, -9], [172, 27]]) put(L.granaries, { x, z, rot: rr(0, 6.28), s: 1, ign: 38 + rr(0, 2), burn: 60 + rr(0, 10), camp: 'C1', big: false });
 // tường rào cọc gỗ quanh trại chính C1 (x 160..260, z -25..55), cổng Đông (260,15), tháp canh ở 4 góc và hai bên cổng
 { const x0 = 160, x1 = 260, z0 = -25, z1 = 55, SEG = 5.2;
-  for (let zc = z0 + 2.6; zc < z1; zc += SEG) { if (Math.abs(zc - 15) < 6.4) continue; put(L.walls, { x: x1, z: zc, rot: Math.PI / 2, kind: 'pal', s: 1 }); put(L.walls, { x: x0, z: zc, rot: Math.PI / 2, kind: 'pal', s: 1 }); }
-  for (let xc = x0 + 2.6; xc < x1; xc += SEG) { put(L.walls, { x: xc, z: z0, rot: 0, kind: 'pal', s: 1 }); put(L.walls, { x: xc, z: z1, rot: 0, kind: 'pal', s: 1 }); }
+  for (let zc = z0 + 2.6; zc < z1; zc += SEG) { if (Math.abs(zc - 15) < 6.4) continue; put(L.walls, { x: x1, z: zc, rot: Math.PI / 2, kind: 'pal', s: 1, out: [1, 0] }); put(L.walls, { x: x0, z: zc, rot: -Math.PI / 2, kind: 'pal', s: 1, out: [-1, 0] }); }
+  for (let xc = x0 + 2.6; xc < x1; xc += SEG) { put(L.walls, { x: xc, z: z0, rot: Math.PI, kind: 'pal', s: 1, out: [0, -1] }); put(L.walls, { x: xc, z: z1, rot: 0, kind: 'pal', s: 1, out: [0, 1] }); }
   for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [x1, 5], [x1, 25]]) put(L.walls, { x, z, rot: 0, kind: 'tower', s: 1 });
   put(L.walls, { x: x1, z: 15, rot: Math.PI / 2, kind: 'gate', s: 1 }); }
+L.torches = []; L.stuck = [];
+{ const pal = L.walls.filter(o => o.kind === 'pal'); pal.forEach((o, i) => { if (i % 2 === 0) L.torches.push({ x: o.x + o.out[0] * 1.7, z: o.z + o.out[1] * 1.7, y: 0 }); });
+  for (const o of L.walls) if (o.kind === 'tower') { for (const [dx, dz] of [[-2.5, -2.5], [2.5, 2.5]]) L.torches.push({ x: o.x + dx, z: o.z + dz, y: 9.3 }); L.torches.push({ x: o.x + 3.2, z: o.z, y: 0 }); }
+  for (const dz of [-6.5, 6.5]) L.torches.push({ x: 266, z: 15 + dz, y: 0 });
+  for (let k = 0; k < 64; k++) { const o = pal[ri(0, pal.length - 1)], tx = o.out[0] === 0 ? 1 : 0, tz = o.out[1] === 0 ? 1 : 0, a = rr(-2.2, 2.2);
+    L.stuck.push({ x: o.x + o.out[0] * 0.55 + tx * a, z: o.z + o.out[1] * 0.55 + tz * a, y: 0.9 + rr(0, 1.9), yaw: Math.atan2(-o.out[0], -o.out[1]) + rr(-0.25, 0.25), pitch: rr(0.2, 0.7), t0: 6.5 + rr(0, 14) }); } }
 L.chariots = L.chariots.filter(o => !(o.side === 0 && Math.abs(o.x - 262) < 14 && Math.abs(o.z - 15) < 14));   // cổng thay cho rào chiến xa
 // vùng quang (không có cây) để camera/hành động nhìn thấy được: lối kỵ binh Ngô, Mã An Sơn, đoạn hậu, gò Lục Tốn cuối phim
 const segDist = (x, z, [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return dist(x, z, ax + u * dx, az + u * dz); };
@@ -148,7 +155,7 @@ function buildP2() {
   for (const o of [...L.tents, ...L.carts, ...L.chariots, ...L.trees, ...L.granaries, ...L.walls]) {
     if (!inC1(o)) { o.ign = 999; continue; }
     if (L.granaries.includes(o)) o.ign = 12.8 + rr(0, 2);
-    else if (L.walls.includes(o)) o.ign = o.kind === 'gate' ? 15.4 : (o.kind === 'tower' ? 16.5 : 16.2) + Math.abs(o.x - 260) * 0.12 + Math.abs(o.z - 15) * 0.22 + rr(0, 1.2);
+    else if (L.walls.includes(o)) o.ign = o.kind === 'gate' ? IMPACT : (o.kind === 'tower' ? 16.5 : 16.2) + Math.abs(o.x - 260) * 0.12 + Math.abs(o.z - 15) * 0.22 + rr(0, 1.2);
     else if (L.carts.includes(o)) o.ign = o.x > 222 ? 15.3 + rr(0, 1.5) : 17.6 + rr(0, 2);
     else if (L.tents.includes(o)) o.ign = o.x > 205 ? 8.2 + rr(0, 5) : 14.5 + rr(0, 7);
     o.burn = Math.max(o.burn || 0, 40); }
@@ -164,6 +171,15 @@ function buildP2() {
   for (const u of U) if (u.side === 0 && u.tr.length && u.tr[0][1] > 236 && R() < 0.5 && u.dead > 15) u.dead = 15.4 + rr(0, 1.8);   // gần cổng: bị xe cỏ húc
   // --- trại phụ lân cận: quân đứng/đi lại (chưa bị đánh) ---
   for (const [nm, [sx, sz], w, d] of SUB) { if (sx < 110 || sx > 330) continue; for (let n = 0; n < 14; n++) { const u = new B(0, 'spear', sx + rr(-w / 2 + 4, w / 2 - 4), sz + rr(-d / 2 + 4, d / 2 - 4), -1); u.wander(T_END, [w / 2 - 3, d / 2 - 3], sx, sz); } }
+  // --- lính canh: 2 lính trên mỗi tháp (sàn cao 9.15m), 6 lính canh cổng; tên lửa bắn chết, ngã khỏi tháp ---
+  for (const o of L.walls) if (o.kind === 'tower') for (let k = 0; k < 2; k++) { const u = new B(0, 'bow', o.x + (k ? 0.9 : -0.9), o.z + (k ? -0.6 : 0.6), 0); u.elev = 9.15; u.hold(T_END, ST.IDLE, o.x > 235 ? EW : 0);
+    if (o.x > 235) u.dead = (o.z === 5 ? 8.2 + k * 0.8 : 8.4 + rr(0, 2.2)); else u.dead = 99; }
+  for (let k = 0; k < 6; k++) { const side = k < 3 ? -1 : 1, u = new B(0, 'spear', 255 + rr(-1, 1), 15 + side * (3.2 + (k % 3) * 1.7), 0); u.hold(T_END, ST.IDLE, EW); u.dead = k % 3 === 0 ? 10.3 + rr(0, 0.8) : IMPACT + rr(0.1, 0.9); }
+  // --- trống trận Ngô: 2 trống, mỗi trống 2 người đánh hai bên ---
+  for (const d of L.drums) if (d.side === 1 && d.x < 340) { const a = new B(1, 'drum', d.x - 1.15, d.z, -1), b = new B(1, 'drum', d.x + 1.15, d.z, -1); a.hold(T_END, ST.ATK, EW); b.hold(T_END, ST.ATK, -EW); }
+  // --- kỵ binh Ngô (30) phi theo xe cỏ qua cổng, vừa vào trại vừa đâm giáo ---
+  for (let i = 0; i < 30; i++) { const rank = i >> 1, lane = (i % 2 ? 1 : -1) * 1.9, x0 = 333 + rank * 7.5, u = new B(1, 'cav', x0, 15 + lane + rr(-0.4, 0.4)); if (i === 0) u.hero = 'zhuran';
+    u.hold(13.4 + rr(0, 0.15), ST.IDLE, WW); u.move(262, 15 + lane * 0.8, 14, ST.RUN); u.move(236 + rr(-8, 4), 15 + lane * 3.2 + rr(-3, 3), 12, ST.ATK); u.move(206 + rr(-6, 6), 15 + lane * 5 + rr(-5, 5), 10, ST.ATK); u.hold(T_END, ST.ATK, WW); }
   // --- cung thủ Ngô (80): hai nhóm hai bên lối đi của xe cỏ (z -5..25), kéo cung lúc 3.2-5, bắn 5/7.5/10 rồi yểm trợ ---
   const VOL = [5, 7.5, 10, 12.5, 15, 17.5, 20], TGT = [[228, 12], [222, 22], [182, 10], [205, 14], [190, 18], [200, 12], [188, 20]];
   for (let k = 0; k < 80; k++) { const north = k < 40, i = north ? k : k - 40, row = i % 2, col = i >> 1, z = north ? -8 - col * 1.7 : 28 + col * 1.7, x = 292 + row * 2.6;
@@ -213,7 +229,8 @@ if (PART === '2') {
     [18.2, 21.8, '', 'Lửa bắt theo chiều gió, hiệu lệnh tổng công nổi lên.']);
   CAM.length = 0; CAM.push(
     [0, [372, 24, -44], [250, 8, 12]], [7, [322, 5, -1], [256, 6, 10]],
-    [7.01, [304, 2.8, -28], [288, 2.2, -13]], [12, [298, 3, -33], [286, 2.2, -12]],
-    [12.01, [334, 3, -3], [296, 2.4, 14]], [18, [270, 3.4, -2], [238, 2.4, 14]],
+    [7.01, [277, 9.6, -3], [260, 10.4, 5]], [10.3, [273, 10, -1], [260, 10, 5]],
+    [10.31, [304, 2.8, -28], [288, 2.2, -13]], [12, [298, 3, -33], [286, 2.2, -12]],
+    [12.01, [300, 3.2, 2], [276, 3.2, 15]], [14.6, [286, 3.4, 4], [262, 3.6, 15]], [14.61, [279, 2.8, 24], [259, 4.2, 14]], [18, [270, 3.6, 22], [245, 3.4, 13]],
     [18.01, [276, 19, -46], [224, 3, 14]], [22, [262, 23, -42], [222, 3, 14]]);
 }

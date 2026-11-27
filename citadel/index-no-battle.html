@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cung thành Tam Quốc – 3D</title>
+<link rel="icon" href="data:,">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#cfe0ea;font:14px/1.4 ui-sans-serif,system-ui,-apple-system,sans-serif;color:#2b2218}
+  canvas{display:block}
+  #ui{position:fixed;left:14px;top:14px;display:flex;flex-direction:column;gap:6px;max-width:230px;max-height:calc(100% - 28px);overflow:auto}
+  #ui h1{margin:0 0 4px;font-size:16px;text-shadow:0 1px 2px #fff8}
+  #ui button{all:unset;cursor:pointer;padding:7px 12px;border-radius:8px;background:#fffc;box-shadow:0 1px 3px #0003;backdrop-filter:blur(6px)}
+  #ui button:hover{background:#fff}
+  #ui button.on{background:#7a3b1c;color:#fff}
+  #load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:#f3ecdc;z-index:5;transition:opacity .5s}
+  #load b{font-size:18px}
+  #bar{width:260px;height:6px;background:#0002;border-radius:3px;margin:12px auto 0;overflow:hidden}
+  #bar i{display:block;height:100%;width:0;background:#7a3b1c}
+  #credit{position:fixed;right:12px;bottom:8px;font-size:11px;opacity:.7;text-align:right}
+  #err{display:none;position:fixed;inset:0;place-content:center;background:#f3ecdc;z-index:9;padding:28px}
+  #err div{max-width:640px;margin:auto}
+  #err pre{background:#2b2218;color:#f3ecdc;padding:12px 14px;border-radius:8px;overflow:auto}
+</style>
+<div id="load"><div><b>Đang dựng cung thành…</b><div id="bar"><i></i></div><div id="pct" style="opacity:.6;margin-top:6px"></div></div></div>
+<div id="err"><div><h1>Không tải được mô hình</h1>
+<p>Trình duyệt không cho đọc file GLB từ <code>file://</code>. Hãy chạy server trong thư mục <b>AI AGENT</b> (thư mục cha của <code>citadel/</code>):</p>
+<pre>cd "/Users/hungdq/Downloads/AI sKILL QA:QC/AI AGENT"
+python3 -m http.server 8765</pre>
+<p>rồi mở <a href="http://localhost:8765/citadel/">http://localhost:8765/citadel/</a></p><p id="errmsg" style="opacity:.6"></p></div></div>
+<div id="ui"><h1>Cung thành Tam Quốc</h1></div>
+<div id="credit">Mô hình: Polyfork (polyfork.dev), CC BY 4.0</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+               "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+
+const MODEL_DIR = '../polyfork-3kingdoms/';
+const PI = Math.PI;
+const GALLERY = new URLSearchParams(location.search).has('gallery');
+
+/* ---------- kích thước cung thành ---------- */
+const WX = 78;            // tâm tường đông/tây (x = ±78)
+const WZ = 110;           // tâm tường bắc/nam (z = ±110); nam = +z là cổng chính
+const WALL_TOP = 6.5;     // cao độ mặt đi bộ trên tường
+const WATER_Y = 0.1;
+
+/* ---------- renderer / scene ---------- */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const SKY = new THREE.Color(0xbcd6e6);
+scene.background = SKY;
+scene.fog = new THREE.Fog(SKY, 380, 1000);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.3, 2000);
+camera.position.set(190, 170, 330);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0, 10);
+controls.enableDamping = true;
+controls.maxPolarAngle = PI * 0.495;
+controls.maxDistance = 800;
+
+scene.add(new THREE.HemisphereLight(0xdcecff, 0x7a6a4a, 1.1));
+const sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
+sun.position.set(-150, 220, 130);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -175, right: 175, top: 175, bottom: -175, near: 10, far: 700 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06;
+scene.add(sun);
+
+/* ---------- nền, hào nước, sông ---------- */
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshStandardMaterial({ color: 0x8fa267, roughness: 1 }));
+ground.rotation.x = -PI / 2; ground.position.y = -0.05; ground.receiveShadow = true;
+scene.add(ground);
+
+const waterMat = new THREE.MeshStandardMaterial({ color: 0x4c86a8, roughness: 0.15, metalness: 0.1 });
+{ // hào bao quanh (vòng chữ nhật có lỗ)
+  const rect = (hx, hz) => { const p = new THREE.Path(); p.moveTo(-hx, -hz); p.lineTo(hx, -hz); p.lineTo(hx, hz); p.lineTo(-hx, hz); p.closePath(); return p; };
+  const sh = new THREE.Shape(rect(98, 132).getPoints());
+  sh.holes.push(new THREE.Path(rect(86, 120).getPoints().reverse()));
+  const moat = new THREE.Mesh(new THREE.ShapeGeometry(sh), waterMat);
+  moat.rotation.x = -PI / 2; moat.position.y = WATER_Y; moat.receiveShadow = true; scene.add(moat);
+}
+const RIVER_Z = 94;   // Kim Thủy Hà (sông Vàng) trong sân đầu
+{
+  const r = new THREE.Mesh(new THREE.PlaneGeometry(148, 12), waterMat);
+  r.rotation.x = -PI / 2; r.position.set(0, WATER_Y, RIVER_Z); r.receiveShadow = true; scene.add(r);
+}
+const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe6e1d2, roughness: 0.8 });
+function slab(cx, cz, w, d, y0, h) {      // bệ đá cẩm thạch
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stoneMat);
+  m.position.set(cx, y0 + h / 2, cz); m.castShadow = true; m.receiveShadow = true; scene.add(m);
+}
+function platform(cx, z0, z1, hw, tiers, step = 0.9) {   // bệ nhiều tầng, thu nhỏ dần
+  for (let i = 0; i < tiers; i++) {
+    const inset = i * 2;
+    slab(cx, (z0 + z1) / 2, (hw - inset) * 2, Math.abs(z1 - z0) - inset * 2, i * step, step);
+  }
+}
+
+/* ---------- loading ---------- */
+const loader = new GLTFLoader();
+const cache = {};
+const mixers = [];
+const patrols = [];
+const world = new THREE.Group(); scene.add(world);
+
+function loadModel(name) {
+  return cache[name] ??= new Promise((res, rej) =>
+    loader.load(MODEL_DIR + name + '.glb', g => res(g), undefined, e => rej(new Error(name + ': ' + (e.message || e)))));
+}
+
+const N = {
+  wall: 'city-wall-run-1f4c31', corner: 'wall-corner-tower-524c61', gate: 'city-gate-77d012',
+  watch: 'wall-watchtower-721547', que: 'que-pillar-tower-40d7f3', beacon: 'signal-beacon-tower-9c0d1a',
+  drum: 'market-drum-tower-f133f3', hall: 'governor-s-audience-hall-a4d777', court: 'courtyard-residence-342ac2',
+  shrine: 'ancestral-shrine-de7ed2', inn: 'wine-inn-a41b12', smithy: 'smithy-c5a4be', stable: 'stable-57d8b1',
+  granary: 'raised-granary-287b40', stall: 'market-stall-9d0b29', farm: 'rammed-earth-farmhouse-6432fc',
+  well: 'windlass-well-ebc2fb', timber: 'timber-tower-house-494243', earth: 'packed-earth-street-tile-dc6251',
+  flag: 'stone-flagged-courtyard-tile-529c20', paddy: 'terraced-rice-paddy-tile-abc89a', bridge: 'arched-stone-bridge-9474cf',
+  peak: 'karst-limestone-peak-ee1b76', barge: 'river-barge-9b9f3d', trebuchet: 'traction-trebuchet-1e5d18',
+  crossbowM: 'mounted-bed-crossbow-edb36f', rack: 'han-weapon-rack-b51a33', banner: 'faction-banner-pole-39835b',
+  lamp: 'bronze-lamp-stand-59b9d2', drumw: 'war-drum-on-a-5fdf9d', tent: 'soldiers-tent-4bd5b9', cmdtent: 'commander-s-tent-c8b8b5',
+  table: 'strategy-table-882a29', palisade: 'stake-palisade-run-548617', fence: 'wattle-fence-run-703830', campgate: 'camp-gate-2de13f',
+  guardian: 'stone-guardian-beast-663ee9', jar: 'clay-wine-jar-8eea26', sack: 'hemp-grain-sack-f91edc', sheaf: 'grain-sheaf-stack-808486',
+  oxcart: 'ox-cart-c12bca', supply: 'army-supply-cart-8cc498', carriage: 'official-s-horse-carriage-90d177', silk: 'silkworm-tray-rack-bf6067',
+  bellows: 'leather-forge-bellows-7f6d42', notice: 'bamboo-notice-board-f1e26d', mill: 'water-trip-hammer-mill-c301d5',
+  scholar: 'chinese-scholar-tree-059fce', jujube: 'jujube-tree-0e69dd', mulberry: 'mulberry-tree-032f4e', elm: 'village-elm-310fe2',
+  pine: 'twisted-pine-on-a-525dc7', peach: 'orchard-peach-tree-d20545', lacquer: 'lacquer-tree-6b8e43', willow: 'weeping-willow-55e38c',
+  bamboo: 'bamboo-grove-clump-7c747d',
+  general: 'general-base', spear: 'spear-soldier-base', xbow: 'crossbowman-base', strat: 'strategist-base', farmer: 'farmer-base',
+  horse: 'barded-war-horse-6e921e',
+};
+const INSTANCED = new Set(['wall', 'flag', 'earth']);   // dùng InstancedMesh cho số lượng lớn
+
+const queue = [];
+/* P(tên, x, z, xoayY, {y, s, anim}) — s: số hoặc [sx,sy,sz] */
+function P(key, x, z, ry = 0, o = {}) { queue.push({ key, x, z, ry, ...o }); }
+
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+/* ---------- bố cục cung thành ---------- */
+function layout() {
+  const rnd = mulberry32(11);
+
+  /* nền lát: đá trong cung, đất ở vườn */
+  for (let x = -72; x <= 72; x += 4) for (let z = -104; z <= 104; z += 4) {
+    if (Math.abs(z - RIVER_Z) < 6) continue;                      // lòng sông
+    const garden = z < -88;
+    P(garden ? 'earth' : 'flag', x, z, 0);
+  }
+  /* đại lộ ngoài cung (lát đá), chừa hào */
+  for (let z = 116; z <= 220; z += 4) { if (z >= 118 && z <= 134) continue; for (const x of [-8, -4, 0, 4, 8]) P('flag', x, z, 0); }
+  for (let z = -116; z >= -140; z -= 4) { if (z <= -118) continue; for (const x of [-4, 0, 4]) P('flag', x, z, 0); }
+
+  /* ===== tường ngoài ===== */
+  for (let x = 12; x <= 72; x += 4) { P('wall', x, -WZ, PI); P('wall', -x, -WZ, PI); }                  // bắc (chừa Thần Vũ Môn)
+  for (let x = 20; x <= 72; x += 4) { P('wall', x, WZ, 0); P('wall', -x, WZ, 0); }                      // nam (chừa Ngọ Môn)
+  for (let z = -104; z <= 104; z += 4) { P('wall', WX, z, PI / 2); P('wall', -WX, z, -PI / 2); }        // đông / tây
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P('corner', sx * WX, sz * WZ, Math.atan2(sx, sz));
+
+  /* Ngọ Môn: cổng chính + hai cánh */
+  P('gate', 0, WZ, 0);
+  for (const s of [-1, 1]) {
+    P('corner', s * 10, WZ, 0);                   // tháp hai bên cổng
+    P('watch', s * 16, WZ, 0);
+    P('banner', s * 9, WZ + 7, 0);
+    P('guardian', s * 5, WZ + 8, 0);
+    P('spear', s * 3, WZ + 5, 0);
+    P('lamp', s * 7, WZ - 6, 0);
+  }
+  /* Thần Vũ Môn (cổng bắc) */
+  P('gate', 0, -WZ, PI, { s: 0.9 });
+  for (const s of [-1, 1]) { P('watch', s * 8, -WZ, PI); P('spear', s * 3, -WZ - 5, PI); }
+
+  /* hào + cầu */
+  P('bridge', 0, 126, PI / 2); P('bridge', 0, -126, PI / 2);
+  P('guardian', -4, 137, 0); P('guardian', 4, 137, 0);
+
+  /* ===== đại lộ phía nam: Đoan Môn ===== */
+  P('gate', 0, 160, 0, { s: 1.3 });
+  for (const s of [-1, 1]) {
+    for (let x = 10; x <= 30; x += 4) P('wall', s * x, 160, 0);
+    P('watch', s * 34, 160, 0);
+    P('que', s * 18, 140, 0);
+    P('banner', s * 11, 168, 0);
+    P('guardian', s * 6, 170, 0);
+    P('spear', s * 3.5, 166, 0);
+  }
+  for (let z = 180; z <= 210; z += 15) { P('guardian', -9, z, 0); P('guardian', 9, z, 0); P('lamp', -11, z, 0); P('lamp', 11, z, 0); }
+
+  /* ===== sân thứ nhất (Ngọ Môn → Thái Hòa Môn) ===== */
+  /* Kim Thủy Hà với 5 cầu */
+  for (const x of [-16, -8, 0, 8, 16]) P('bridge', x, RIVER_Z, PI / 2);
+  for (const x of [-24, 24, -34, 34, -48, 48]) P('willow', x, RIVER_Z - 8.5, x);
+  for (const x of [-28, 28, -40, 40]) P('willow', x, RIVER_Z + 8.5, x * 0.3);
+  for (const x of [-30, 30]) P('barge', x, RIVER_Z, PI / 2, { s: 0.5 });
+  /* nhà hai bên sân nhất */
+  for (const s of [-1, 1]) {
+    P('court', s * 58, 80, -s * PI / 2);
+    P('timber', s * 32, 82, 0);
+    P('stable', s * 70, 100, -s * PI / 2); P('granary', s * 70, 108, -s * PI / 2);
+    P('banner', s * 22, 102, 0);
+    P('spear', s * 22, 100, PI); P('spear', s * 22, 104, PI);
+  }
+  for (const z of [104, 84]) { P('lamp', -13, z, 0); P('lamp', 13, z, 0); }
+  P('farmer', 14, 90, 1, { anim: 'Idle' }); P('farmer', -14, 98, 2, { anim: 'Idle' });
+  P('general', 0, 104, PI, { anim: 'Idle' });
+
+  /* tường ngăn sân (thấp) + cổng */
+  const innerWall = (z, gateS, gateKey = 'gate') => {
+    for (let x = 8; x <= 72; x += 4) { P('wall', x, z, 0, { s: [1, 0.55, 1] }); P('wall', -x, z, 0, { s: [1, 0.55, 1] }); }
+    P(gateKey, 0, z, 0, { s: gateS });
+    for (const s of [-1, 1]) { P('guardian', s * 8, z + 6, 0); P('spear', s * 4, z + 6.5, 0); P('banner', s * 11, z + 6, 0); }
+  };
+  innerWall(72, 1);          // Thái Hòa Môn
+
+  /* ===== ngoại triều: ba đại điện ===== */
+  platform(0, -20, 54, 26, 3);                 // bệ ba tầng (y tới 2.7)
+  const TOP = 2.7;
+  P('hall', 0, 36, 0, { y: TOP, s: 1.4 });     // Thái Hòa Điện
+  P('shrine', 0, 14, 0, { y: TOP, s: 2.4 });   // Trung Hòa Điện
+  P('hall', 0, -5, 0, { y: TOP, s: 1.0 });     // Bảo Hòa Điện
+  for (const s of [-1, 1]) {
+    P('guardian', s * 6, 53, 0, { y: TOP }); P('guardian', s * 14, 53, 0, { y: TOP });
+    P('banner', s * 21, 52, 0, { y: TOP }); P('banner', s * 21, 20, 0, { y: TOP });
+    P('lamp', s * 12, 53, 0, { y: TOP });
+    P('drumw', s * 20, 30, 0, { y: TOP });
+  }
+  // bậc thềm phía nam
+  slab(0, 55.2, 12, 1.6, 0, 0.9); slab(0, 56.6, 12, 1.2, 0, 0.45);
+  slab(0, -17.8, 10, 1.6, 0, 0.9);
+  // lính ngự lâm trước điện
+  for (let x = -18; x <= 18; x += 6) P('spear', x, 60, PI);
+  P('general', 0, 62, PI, { anim: 'Idle' }); P('horse', 6, 63, PI + 0.4, { anim: 'Idle' });
+  for (const z of [48, 38, 28]) { P('xbow', -24.5, z, -PI / 2, { y: TOP }); }
+  /* cung phụ hai bên ngoại triều */
+  for (const s of [-1, 1]) {
+    P('court', s * 46, 38, -s * PI / 2); P('court', s * 46, 8, -s * PI / 2);
+    for (const z of [48, 38, 28, 18, 8, -2, -12]) P(z % 20 === 8 ? 'granary' : 'stable', s * 68, z, -s * PI / 2);
+    P('shrine', s * 46, -16, -s * PI / 2); P('well', s * 38, 22, 0);
+    P('scholar', s * 34, 48, 0); P('scholar', s * 34, -12, 0); P('jujube', s * 56, 56, 0); P('lacquer', s * 56, -12, 0);
+  }
+  P('oxcart', 32, 62, 0.2); P('carriage', -32, 62, 0.1);
+
+  /* ===== nội đình ===== */
+  innerWall(-26, 1);         // Càn Thanh Môn
+  platform(0, -28, -80, 18, 2, 0.7);           // bệ hai tầng (y tới 1.4)
+  const TOP2 = 1.4;
+  P('hall', 0, -40, 0, { y: TOP2, s: 0.9 });   // Càn Thanh Cung
+  P('shrine', 0, -55, 0, { y: TOP2, s: 2.0 }); // Giao Thái Điện
+  P('hall', 0, -70, 0, { y: TOP2, s: 0.9 });   // Khôn Ninh Cung
+  slab(0, -26.8, 8, 1.2, 0, 0.7);
+  for (const s of [-1, 1]) {
+    for (const z of [-40, -58, -76]) { P('court', s * 38, z, -s * PI / 2); P('court', s * 58, z, -s * PI / 2); }
+    P('lamp', s * 10, -30, 0); P('lamp', s * 10, -80, 0);
+    P('guardian', s * 5, -29, 0); P('banner', s * 14, -32, 0, { y: 0 });
+    P('peach', s * 24, -34, 0); P('peach', s * 24, -62, 0); P('scholar', s * 24, -48, 0); P('scholar', s * 24, -76, 0);
+    P('spear', s * 4, -32, 0);
+  }
+  P('xbow', -9, -24, PI); P('xbow', 9, -24, PI);
+
+  /* ===== ngự hoa viên ===== */
+  innerWall(-90, 0.8);       // Thuận Trinh Môn
+  for (let i = 0; i < 48; i++) {
+    const x = (rnd() - 0.5) * 130, z = -93 - rnd() * 13;
+    if (Math.abs(x) < 7) continue;
+    P(['peach', 'pine', 'jujube', 'mulberry'][(rnd() * 4) | 0], x, z, rnd() * 6, { s: 0.8 + rnd() * 0.4 });
+  }
+  for (const s of [-1, 1]) { P('shrine', s * 30, -100, 0); P('beacon', s * 54, -100, 0); P('well', s * 16, -98, 0); P('peak', s * 12, -103, rnd() * 6, { s: 0.5 }); }
+  P('peak', 0, -102, 1, { s: 0.6 });
+
+  /* ===== lính trên tường ===== */
+  const post = (x, z, nx, nz, key, ry) => P(key, x - 0.6 * nx, z - 0.6 * nz, ry, { y: WALL_TOP });
+  for (const x of [-66, -54, -42, -30, 30, 42, 54, 66]) { post(x, WZ, 0, 1, 'xbow', PI); post(x, -WZ, 0, -1, 'xbow', 0); }
+  for (const z of [-90, -66, -42, -18, 18, 42, 66, 90]) { post(WX, z, 1, 0, 'spear', PI / 2); post(-WX, z, -1, 0, 'xbow', -PI / 2); }
+  patrols.push({ key: 'spear', a: [-70, WZ - 0.6], b: [-22, WZ - 0.6], y: WALL_TOP, t: 0 });
+  patrols.push({ key: 'spear', a: [22, WZ - 0.6], b: [70, WZ - 0.6], y: WALL_TOP, t: 0.5 });
+  patrols.push({ key: 'spear', a: [-70, -WZ + 0.6], b: [-14, -WZ + 0.6], y: WALL_TOP, t: 0.3 });
+  patrols.push({ key: 'spear', a: [14, -WZ + 0.6], b: [70, -WZ + 0.6], y: WALL_TOP, t: 0.8 });
+  patrols.push({ key: 'general', a: [WX - 0.6, -100], b: [WX - 0.6, 100], y: WALL_TOP, t: 0.2 });
+  patrols.push({ key: 'spear', a: [-WX + 0.6, 100], b: [-WX + 0.6, -100], y: WALL_TOP, t: 0.6 });
+  P('crossbowM', 40, -WZ + 3.2, PI, { y: WALL_TOP }); P('crossbowM', -40, -WZ + 3.2, PI, { y: WALL_TOP });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P('beacon', sx * (WX + 12), sz * (WZ + 12) - 0, 0);
+
+  /* ===== vùng ngoài cung ===== */
+  /* ruộng bậc thang hai bên */
+  for (const s of [-1, 1]) for (let x = 124; x <= 148; x += 4) for (let z = -20; z <= 20; z += 4) P('paddy', s * x, z, 0);
+  P('farmer', -130, 0, 0.3, { anim: 'Idle' }); P('farmer', 140, -8, 2, { anim: 'Idle' });
+  P('farm', -122, 40, PI / 2); P('farm', 122, 44, -PI / 2); P('mill', 130, 80, 0);
+  /* doanh trại phía đông-bắc */
+  P('palisade', 150, -70, 0); P('palisade', 150, -54, PI); P('palisade', 142, -62, PI / 2); P('palisade', 158, -62, -PI / 2);
+  P('campgate', 134, -62, PI / 2); P('tent', 148, -64, 0); P('tent', 152, -60, 1); P('cmdtent', 150, -48, 0.4); P('banner', 156, -68, 0);
+  P('spear', 130, -66, PI / 2); P('spear', 130, -58, PI / 2);
+  /* Cảnh sơn (núi phía bắc) + dãy núi xa */
+  P('peak', 0, -200, 0.5, { s: 3.4 }); P('peak', -42, -190, 2, { s: 2.4 }); P('peak', 44, -192, 4, { s: 2.6 });
+  const far = [[-260, -150, 4], [-180, -280, 3.4], [-90, -300, 4.4], [100, -300, 4], [200, -270, 3.6], [270, -140, 4.2], [300, 0, 3.8], [-300, 20, 3.6], [-280, 160, 3.2], [290, 170, 3.4]];
+  for (const [x, z, s] of far) P('peak', x, z, rnd() * 6, { s });
+  /* cây rừng quanh khu vực */
+  const treeKeys = ['scholar', 'jujube', 'mulberry', 'elm', 'pine', 'lacquer', 'peach'];
+  let placed = 0, tries = 0;
+  while (placed < 220 && tries++ < 8000) {
+    const x = (rnd() - 0.5) * 520, z = (rnd() - 0.5) * 560 - 20;
+    const nearCity = Math.abs(x) < 112 && z > -150 && z < 142;
+    const avenue = Math.abs(x) < 20 && z > 130;
+    const paddy = Math.abs(x) > 118 && Math.abs(x) < 154 && Math.abs(z) < 26;
+    const camp = x > 124 && x < 168 && z > -80 && z < -40;
+    const hill = Math.abs(x) < 70 && z < -150;
+    if (nearCity || avenue || paddy || camp || hill) continue;
+    P(treeKeys[(rnd() * treeKeys.length) | 0], x, z, rnd() * 6, { s: 0.9 + rnd() * 0.5 });
+    placed++;
+  }
+  for (const [x, z] of [[-170, -40], [-176, -30], [180, 60], [188, 70], [-150, 110], [160, 130]]) P('bamboo', x, z, rnd() * 6);
+}
+
+/* ---------- đặt mô hình ---------- */
+const hasSkin = g => { let s = false; g.scene.traverse(o => { if (o.isSkinnedMesh) s = true; }); return s; };
+function makeInstance(g) {
+  const obj = hasSkin(g) ? SkeletonUtils.clone(g.scene) : g.scene.clone(true);
+  obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = !o.isSkinnedMesh; } });
+  return obj;
+}
+function play(obj, g, clipName) {
+  if (!g.animations.length) return;
+  const mixer = new THREE.AnimationMixer(obj);
+  const clips = hasSkin(g) ? [THREE.AnimationClip.findByName(g.animations, clipName || 'Idle') || g.animations[0]] : g.animations;
+  clips.forEach(c => mixer.clipAction(c).play());
+  mixer.update(Math.random() * 5);
+  mixers.push(mixer);
+}
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+function buildInstanced(g, items, castShadow) {
+  g.scene.updateMatrixWorld(true);
+  g.scene.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const geo = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+    const im = new THREE.InstancedMesh(geo, mesh.material, items.length);
+    items.forEach((q, i) => {
+      const sc = q.s == null ? [1, 1, 1] : Array.isArray(q.s) ? q.s : [q.s, q.s, q.s];
+      _m.compose(_p.set(q.x, q.y ?? 0, q.z), _q.setFromAxisAngle(_up, q.ry), _s.set(...sc));
+      im.setMatrixAt(i, _m);
+    });
+    im.castShadow = castShadow; im.receiveShadow = true; im.frustumCulled = false;
+    world.add(im);
+  });
+}
+
+async function build() {
+  layout();
+  const keys = [...new Set([...queue.map(q => q.key), ...patrols.map(p => p.key)])];
+  let done = 0;
+  const bar = document.querySelector('#bar i'), pct = document.getElementById('pct');
+  await Promise.all(keys.map(k => loadModel(N[k]).then(() => { done++; bar.style.width = (done / keys.length * 100) + '%'; pct.textContent = done + ' / ' + keys.length + ' mô hình'; })));
+
+  /* nhóm instanced */
+  for (const key of INSTANCED) {
+    const items = queue.filter(q => q.key === key);
+    if (items.length) buildInstanced(await loadModel(N[key]), items, key !== 'flag' && key !== 'earth');
+  }
+  for (const q of queue) {
+    if (INSTANCED.has(q.key)) continue;
+    const g = await loadModel(N[q.key]);
+    const obj = makeInstance(g);
+    obj.position.set(q.x, q.y ?? 0, q.z);
+    obj.rotation.y = q.ry;
+    if (q.s != null) Array.isArray(q.s) ? obj.scale.set(...q.s) : obj.scale.setScalar(q.s);
+    world.add(obj);
+    if (g.animations.length) play(obj, g, q.anim);
+    else { obj.updateMatrixWorld(true); obj.matrixAutoUpdate = false; obj.updateMatrix(); }
+    if (q.key === 'paddy') obj.traverse(o => { if (o.isMesh) o.castShadow = false; });
+  }
+  for (const p of patrols) {
+    const g = await loadModel(N[p.key]);
+    const obj = makeInstance(g); world.add(obj);
+    const mixer = new THREE.AnimationMixer(obj);
+    mixer.clipAction(THREE.AnimationClip.findByName(g.animations, 'Walk') || g.animations[0]).play();
+    mixers.push(mixer);
+    p.obj = obj; p.len = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]);
+  }
+}
+
+/* ---------- gallery (kiểm tra hướng/kích thước từng mô hình) ---------- */
+async function gallery() {
+  let i = 0; const cols = 9;
+  for (const k of Object.keys(N)) {
+    const g = await loadModel(N[k]);
+    const obj = makeInstance(g);
+    const cx = (i % cols) * 16 - (cols - 1) * 8, cz = Math.floor(i / cols) * 16;
+    obj.position.set(cx, 0, cz); world.add(obj);
+    if (g.animations.length) play(obj, g, 'Idle');
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+    const x = c.getContext('2d'); x.font = 'bold 28px sans-serif'; x.fillStyle = '#000'; x.fillText(k, 4, 40);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+    sp.scale.set(8, 2, 1); sp.position.set(cx, 0.5, cz + 6); world.add(sp);
+    i++;
+  }
+  camera.position.set(0, 90, 110); controls.target.set(0, 0, 25);
+}
+
+/* ---------- góc nhìn & điều khiển ---------- */
+const VIEWS = {
+  'Toàn cảnh': [[190, 170, 330], [0, 0, 10]],
+  'Đại lộ & Đoan Môn': [[40, 14, 235], [0, 8, 150]],
+  'Hào & Ngọ Môn': [[-46, 12, 170], [0, 8, 110]],
+  'Kim Thủy Hà': [[-40, 12, 118], [0, 2, 94]],
+  'Thái Hòa Điện': [[-48, 18, 92], [0, 10, 36]],
+  'Ngoại triều (cao)': [[110, 90, 120], [0, 4, 20]],
+  'Nội đình': [[-60, 30, -6], [0, 6, -55]],
+  'Ngự hoa viên': [[60, 22, -78], [0, 3, -100]],
+  'Trên tường': [[-76, 10.5, 118], [-20, 8, 100]],
+  'Doanh trại ngoài': [[100, 30, -10], [148, 3, -60]],
+};
+const ui = document.getElementById('ui');
+let tween = null, orbiting = false;
+function goTo(name) {
+  const [p, t] = VIEWS[name];
+  tween = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: new THREE.Vector3(...p), t1: new THREE.Vector3(...t) };
+}
+for (const n in VIEWS) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => goTo(n); ui.appendChild(b); }
+const ob = document.createElement('button'); ob.textContent = 'Tự xoay: tắt';
+ob.onclick = () => { orbiting = !orbiting; controls.autoRotate = orbiting; controls.autoRotateSpeed = 0.8; ob.textContent = 'Tự xoay: ' + (orbiting ? 'bật' : 'tắt'); ob.classList.toggle('on', orbiting); };
+ui.appendChild(ob);
+
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+/* ---------- vòng lặp ---------- */
+const clock = new THREE.Clock();
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  for (const m of mixers) m.update(dt);
+  for (const p of patrols) {
+    if (!p.obj) continue;
+    p.t = (p.t ?? 0) + dt * 1.1 / p.len;
+    const c = p.t % 2, u = c < 1 ? c : 2 - c, dir = c < 1 ? 1 : -1;
+    p.obj.position.set(p.a[0] + (p.b[0] - p.a[0]) * u, p.y, p.a[1] + (p.b[1] - p.a[1]) * u);
+    p.obj.rotation.y = Math.atan2((p.b[0] - p.a[0]) * dir, (p.b[1] - p.a[1]) * dir);
+  }
+  if (tween) {
+    tween.t = Math.min(1, tween.t + dt / 2.4);
+    const e = tween.t < .5 ? 2 * tween.t * tween.t : 1 - Math.pow(-2 * tween.t + 2, 2) / 2;
+    camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e);
+    if (tween.t >= 1) tween = null;
+  }
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+try {
+  if (GALLERY) await gallery(); else await build();
+  document.getElementById('load').style.opacity = 0;
+  setTimeout(() => document.getElementById('load').remove(), 600);
+  frame();
+  window.__citadel = { THREE, scene, camera, controls, renderer, VIEWS };   // dùng cho bước quay video sau
+} catch (e) {
+  console.error(e);
+  document.getElementById('load').remove();
+  const er = document.getElementById('err'); er.style.display = 'grid';
+  document.getElementById('errmsg').textContent = String(e.message || e);
+}
+</script>

@@ -1,0 +1,10 @@
+node_modules/
+.DS_Store
+# repo ngoài, có .git riêng
+9router/
+# bản sao lưu cũ (dùng git tag/branch thay thế)
+_backup_*/
+# video test và file sinh ra
+*.mp4
+**/src/assets.gen.js
+node_modules

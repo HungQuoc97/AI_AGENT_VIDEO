@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cung thành Tam Quốc – 3D</title>
+<link rel="icon" href="data:,">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#cfe0ea;font:14px/1.4 ui-sans-serif,system-ui,-apple-system,sans-serif;color:#2b2218}
+  canvas{display:block}
+  #ui{position:fixed;left:14px;top:14px;display:flex;flex-direction:column;gap:6px;max-width:230px;max-height:calc(100% - 28px);overflow:auto}
+  #ui h1{margin:0 0 4px;font-size:16px;text-shadow:0 1px 2px #fff8}
+  #ui button{all:unset;cursor:pointer;padding:7px 12px;border-radius:8px;background:#fffc;box-shadow:0 1px 3px #0003;backdrop-filter:blur(6px)}
+  #ui button:hover{background:#fff}
+  #ui button.on{background:#7a3b1c;color:#fff}
+  #load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:#f3ecdc;z-index:5;transition:opacity .5s}
+  #load b{font-size:18px}
+  #bar{width:260px;height:6px;background:#0002;border-radius:3px;margin:12px auto 0;overflow:hidden}
+  #bar i{display:block;height:100%;width:0;background:#7a3b1c}
+  #credit{position:fixed;right:12px;bottom:8px;font-size:11px;opacity:.7;text-align:right}
+  #err{display:none;position:fixed;inset:0;place-content:center;background:#f3ecdc;z-index:9;padding:28px}
+  #err div{max-width:640px;margin:auto}
+  #err pre{background:#2b2218;color:#f3ecdc;padding:12px 14px;border-radius:8px;overflow:auto}
+</style>
+<div id="load"><div><b>Đang dựng cung thành…</b><div id="bar"><i></i></div><div id="pct" style="opacity:.6;margin-top:6px"></div></div></div>
+<div id="err"><div><h1>Không tải được mô hình</h1>
+<p>Trình duyệt không cho đọc file GLB từ <code>file://</code>. Hãy chạy server trong thư mục <b>AI AGENT</b> (thư mục cha của <code>citadel/</code>):</p>
+<pre>cd "/Users/hungdq/Downloads/AI sKILL QA:QC/AI AGENT"
+python3 -m http.server 8765</pre>
+<p>rồi mở <a href="http://localhost:8765/citadel/">http://localhost:8765/citadel/</a></p><p id="errmsg" style="opacity:.6"></p></div></div>
+<div id="ui"><h1>Cung thành Tam Quốc</h1></div>
+<div id="credit">Mô hình: Polyfork (polyfork.dev), CC BY 4.0</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+               "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+
+const MODEL_DIR = '../polyfork-3kingdoms/';
+const PI = Math.PI;
+const GALLERY = new URLSearchParams(location.search).has('gallery');
+const NOBATTLE = new URLSearchParams(location.search).has('peace');
+
+/* ---------- kích thước cung thành ---------- */
+const WX = 78;            // tâm tường đông/tây (x = ±78)
+const WZ = 110;           // tâm tường bắc/nam (z = ±110); nam = +z là cổng chính
+const WALL_TOP = 6.5;     // cao độ mặt đi bộ trên tường
+const WATER_Y = 0.1;
+
+/* ---------- renderer / scene ---------- */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const SKY = new THREE.Color(0xbcd6e6);
+scene.background = SKY;
+scene.fog = new THREE.Fog(SKY, 380, 1000);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.3, 2000);
+camera.position.set(190, 170, 330);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0, 10);
+controls.enableDamping = true;
+controls.maxPolarAngle = PI * 0.495;
+controls.maxDistance = 800;
+
+scene.add(new THREE.HemisphereLight(0xdcecff, 0x7a6a4a, 1.1));
+const sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
+sun.position.set(-150, 220, 130);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -175, right: 175, top: 175, bottom: -175, near: 10, far: 700 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06;
+scene.add(sun);
+
+/* ---------- nền, hào nước, sông ---------- */
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshStandardMaterial({ color: 0x8fa267, roughness: 1 }));
+ground.rotation.x = -PI / 2; ground.position.y = -0.05; ground.receiveShadow = true;
+scene.add(ground);
+
+const waterMat = new THREE.MeshStandardMaterial({ color: 0x4c86a8, roughness: 0.15, metalness: 0.1 });
+{ // hào bao quanh (vòng chữ nhật có lỗ)
+  const rect = (hx, hz) => { const p = new THREE.Path(); p.moveTo(-hx, -hz); p.lineTo(hx, -hz); p.lineTo(hx, hz); p.lineTo(-hx, hz); p.closePath(); return p; };
+  const sh = new THREE.Shape(rect(98, 132).getPoints());
+  sh.holes.push(new THREE.Path(rect(86, 120).getPoints().reverse()));
+  const moat = new THREE.Mesh(new THREE.ShapeGeometry(sh), waterMat);
+  moat.rotation.x = -PI / 2; moat.position.y = WATER_Y; moat.receiveShadow = true; scene.add(moat);
+}
+const RIVER_Z = 94;   // Kim Thủy Hà (sông Vàng) trong sân đầu
+{
+  const r = new THREE.Mesh(new THREE.PlaneGeometry(148, 12), waterMat);
+  r.rotation.x = -PI / 2; r.position.set(0, WATER_Y, RIVER_Z); r.receiveShadow = true; scene.add(r);
+}
+const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe6e1d2, roughness: 0.8 });
+function slab(cx, cz, w, d, y0, h) {      // bệ đá cẩm thạch
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stoneMat);
+  m.position.set(cx, y0 + h / 2, cz); m.castShadow = true; m.receiveShadow = true; scene.add(m);
+}
+function platform(cx, z0, z1, hw, tiers, step = 0.9) {   // bệ nhiều tầng, thu nhỏ dần
+  for (let i = 0; i < tiers; i++) {
+    const inset = i * 2;
+    slab(cx, (z0 + z1) / 2, (hw - inset) * 2, Math.abs(z1 - z0) - inset * 2, i * step, step);
+  }
+}
+
+/* ---------- loading ---------- */
+const loader = new GLTFLoader();
+const cache = {};
+const mixers = [];
+const patrols = [];
+const world = new THREE.Group(); scene.add(world);
+
+function loadModel(name) {
+  return cache[name] ??= new Promise((res, rej) =>
+    loader.load(MODEL_DIR + name + '.glb', g => res(g), undefined, e => rej(new Error(name + ': ' + (e.message || e)))));
+}
+
+const N = {
+  wall: 'city-wall-run-1f4c31', corner: 'wall-corner-tower-524c61', gate: 'city-gate-77d012',
+  watch: 'wall-watchtower-721547', que: 'que-pillar-tower-40d7f3', beacon: 'signal-beacon-tower-9c0d1a',
+  drum: 'market-drum-tower-f133f3', hall: 'governor-s-audience-hall-a4d777', court: 'courtyard-residence-342ac2',
+  shrine: 'ancestral-shrine-de7ed2', inn: 'wine-inn-a41b12', smithy: 'smithy-c5a4be', stable: 'stable-57d8b1',
+  granary: 'raised-granary-287b40', stall: 'market-stall-9d0b29', farm: 'rammed-earth-farmhouse-6432fc',
+  well: 'windlass-well-ebc2fb', timber: 'timber-tower-house-494243', earth: 'packed-earth-street-tile-dc6251',
+  flag: 'stone-flagged-courtyard-tile-529c20', paddy: 'terraced-rice-paddy-tile-abc89a', bridge: 'arched-stone-bridge-9474cf',
+  peak: 'karst-limestone-peak-ee1b76', barge: 'river-barge-9b9f3d', trebuchet: 'traction-trebuchet-1e5d18',
+  crossbowM: 'mounted-bed-crossbow-edb36f', rack: 'han-weapon-rack-b51a33', banner: 'faction-banner-pole-39835b',
+  lamp: 'bronze-lamp-stand-59b9d2', drumw: 'war-drum-on-a-5fdf9d', tent: 'soldiers-tent-4bd5b9', cmdtent: 'commander-s-tent-c8b8b5',
+  table: 'strategy-table-882a29', palisade: 'stake-palisade-run-548617', fence: 'wattle-fence-run-703830', campgate: 'camp-gate-2de13f',
+  guardian: 'stone-guardian-beast-663ee9', jar: 'clay-wine-jar-8eea26', sack: 'hemp-grain-sack-f91edc', sheaf: 'grain-sheaf-stack-808486',
+  oxcart: 'ox-cart-c12bca', supply: 'army-supply-cart-8cc498', carriage: 'official-s-horse-carriage-90d177', silk: 'silkworm-tray-rack-bf6067',
+  bellows: 'leather-forge-bellows-7f6d42', notice: 'bamboo-notice-board-f1e26d', mill: 'water-trip-hammer-mill-c301d5',
+  scholar: 'chinese-scholar-tree-059fce', jujube: 'jujube-tree-0e69dd', mulberry: 'mulberry-tree-032f4e', elm: 'village-elm-310fe2',
+  pine: 'twisted-pine-on-a-525dc7', peach: 'orchard-peach-tree-d20545', lacquer: 'lacquer-tree-6b8e43', willow: 'weeping-willow-55e38c',
+  bamboo: 'bamboo-grove-clump-7c747d',
+  general: 'general-base', spear: 'spear-soldier-base', xbow: 'crossbowman-base', strat: 'strategist-base', farmer: 'farmer-base',
+  horse: 'barded-war-horse-6e921e',
+};
+const INSTANCED = new Set(['wall', 'flag', 'earth']);   // dùng InstancedMesh cho số lượng lớn
+
+const queue = [];
+/* P(tên, x, z, xoayY, {y, s, anim}) — s: số hoặc [sx,sy,sz] */
+function P(key, x, z, ry = 0, o = {}) { queue.push({ key, x, z, ry, ...o }); }
+
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+/* ---------- bố cục cung thành ---------- */
+function layout() {
+  const rnd = mulberry32(11);
+
+  /* nền lát: đá trong cung, đất ở vườn */
+  for (let x = -72; x <= 72; x += 4) for (let z = -104; z <= 104; z += 4) {
+    if (Math.abs(z - RIVER_Z) < 6) continue;                      // lòng sông
+    const garden = z < -88;
+    P(garden ? 'earth' : 'flag', x, z, 0);
+  }
+  /* đại lộ ngoài cung (lát đá), chừa hào */
+  for (let z = 116; z <= 220; z += 4) { if (z >= 118 && z <= 134) continue; for (const x of [-8, -4, 0, 4, 8]) P('flag', x, z, 0); }
+  for (let z = -116; z >= -140; z -= 4) { if (z <= -118) continue; for (const x of [-4, 0, 4]) P('flag', x, z, 0); }
+
+  /* ===== tường ngoài ===== */
+  for (let x = 12; x <= 72; x += 4) { P('wall', x, -WZ, PI); P('wall', -x, -WZ, PI); }                  // bắc (chừa Thần Vũ Môn)
+  for (let x = 20; x <= 72; x += 4) { P('wall', x, WZ, 0); P('wall', -x, WZ, 0); }                      // nam (chừa Ngọ Môn)
+  for (let z = -104; z <= 104; z += 4) { P('wall', WX, z, PI / 2); P('wall', -WX, z, -PI / 2); }        // đông / tây
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P('corner', sx * WX, sz * WZ, Math.atan2(sx, sz));
+
+  /* Ngọ Môn: cổng chính + hai cánh */
+  P('gate', 0, WZ, 0);
+  for (const s of [-1, 1]) {
+    P('corner', s * 10, WZ, 0);                   // tháp hai bên cổng
+    P('watch', s * 16, WZ, 0);
+    P('banner', s * 9, WZ + 7, 0);
+    P('guardian', s * 5, WZ + 8, 0);
+    P('lamp', s * 7, WZ - 6, 0);
+  }
+  /* Thần Vũ Môn (cổng bắc) */
+  P('gate', 0, -WZ, PI, { s: 0.9 });
+  for (const s of [-1, 1]) { P('watch', s * 8, -WZ, PI); P('spear', s * 3, -WZ - 5, PI); }
+
+  /* hào + cầu */
+  P('bridge', 0, 126, PI / 2); P('bridge', 0, -126, PI / 2);
+  P('guardian', -4, 137, 0); P('guardian', 4, 137, 0);
+
+  /* ===== đại lộ phía nam: Đoan Môn ===== */
+  P('gate', 0, 160, 0, { s: 1.3 });
+  for (const s of [-1, 1]) {
+    for (let x = 10; x <= 30; x += 4) P('wall', s * x, 160, 0);
+    P('watch', s * 34, 160, 0);
+    P('que', s * 18, 140, 0);
+    P('banner', s * 11, 168, 0);
+    P('guardian', s * 6, 170, 0);
+  }
+  for (let z = 180; z <= 210; z += 15) { P('guardian', -9, z, 0); P('guardian', 9, z, 0); P('lamp', -11, z, 0); P('lamp', 11, z, 0); }
+
+  /* ===== sân thứ nhất (Ngọ Môn → Thái Hòa Môn) ===== */
+  /* Kim Thủy Hà với 5 cầu */
+  for (const x of [-16, -8, 0, 8, 16]) P('bridge', x, RIVER_Z, PI / 2);
+  for (const x of [-24, 24, -34, 34, -48, 48]) P('willow', x, RIVER_Z - 8.5, x);
+  for (const x of [-28, 28, -40, 40]) P('willow', x, RIVER_Z + 8.5, x * 0.3);
+  for (const x of [-30, 30]) P('barge', x, RIVER_Z, PI / 2, { s: 0.5 });
+  /* nhà hai bên sân nhất */
+  for (const s of [-1, 1]) {
+    P('court', s * 58, 80, -s * PI / 2);
+    P('timber', s * 32, 82, 0);
+    P('stable', s * 70, 100, -s * PI / 2); P('granary', s * 70, 108, -s * PI / 2);
+    P('banner', s * 22, 102, 0);
+    P('spear', s * 22, 100, PI); P('spear', s * 22, 104, PI);
+  }
+  for (const z of [104, 84]) { P('lamp', -13, z, 0); P('lamp', 13, z, 0); }
+  P('farmer', 14, 90, 1, { anim: 'Idle' }); P('farmer', -14, 98, 2, { anim: 'Idle' });
+
+  /* tường ngăn sân (thấp) + cổng */
+  const innerWall = (z, gateS, gateKey = 'gate') => {
+    for (let x = 8; x <= 72; x += 4) { P('wall', x, z, 0, { s: [1, 0.55, 1] }); P('wall', -x, z, 0, { s: [1, 0.55, 1] }); }
+    P(gateKey, 0, z, 0, { s: gateS });
+    for (const s of [-1, 1]) { P('guardian', s * 8, z + 6, 0); P('spear', s * 4, z + 6.5, 0); P('banner', s * 11, z + 6, 0); }
+  };
+  innerWall(72, 1);          // Thái Hòa Môn
+
+  /* ===== ngoại triều: ba đại điện ===== */
+  platform(0, -20, 54, 26, 3);                 // bệ ba tầng (y tới 2.7)
+  const TOP = 2.7;
+  P('hall', 0, 36, 0, { y: TOP, s: 1.4 });     // Thái Hòa Điện
+  P('shrine', 0, 14, 0, { y: TOP, s: 2.4 });   // Trung Hòa Điện
+  P('hall', 0, -5, 0, { y: TOP, s: 1.0 });     // Bảo Hòa Điện
+  for (const s of [-1, 1]) {
+    P('guardian', s * 6, 53, 0, { y: TOP }); P('guardian', s * 14, 53, 0, { y: TOP });
+    P('banner', s * 21, 52, 0, { y: TOP }); P('banner', s * 21, 20, 0, { y: TOP });
+    P('lamp', s * 12, 53, 0, { y: TOP });
+    P('drumw', s * 20, 30, 0, { y: TOP });
+  }
+  // bậc thềm phía nam
+  slab(0, 55.2, 12, 1.6, 0, 0.9); slab(0, 56.6, 12, 1.2, 0, 0.45);
+  slab(0, -17.8, 10, 1.6, 0, 0.9);
+  // lính ngự lâm trước điện
+  for (let x = -18; x <= 18; x += 6) P('spear', x, 60, PI);
+  P('general', 0, 62, PI, { anim: 'Idle' }); P('horse', 6, 63, PI + 0.4, { anim: 'Idle' });
+  for (const z of [48, 38, 28]) { P('xbow', -24.5, z, -PI / 2, { y: TOP }); }
+  /* cung phụ hai bên ngoại triều */
+  for (const s of [-1, 1]) {
+    P('court', s * 46, 38, -s * PI / 2); P('court', s * 46, 8, -s * PI / 2);
+    for (const z of [48, 38, 28, 18, 8, -2, -12]) P(z % 20 === 8 ? 'granary' : 'stable', s * 68, z, -s * PI / 2);
+    P('shrine', s * 46, -16, -s * PI / 2); P('well', s * 38, 22, 0);
+    P('scholar', s * 34, 48, 0); P('scholar', s * 34, -12, 0); P('jujube', s * 56, 56, 0); P('lacquer', s * 56, -12, 0);
+  }
+  P('oxcart', 32, 62, 0.2); P('carriage', -32, 62, 0.1);
+
+  /* ===== nội đình ===== */
+  innerWall(-26, 1);         // Càn Thanh Môn
+  platform(0, -28, -80, 18, 2, 0.7);           // bệ hai tầng (y tới 1.4)
+  const TOP2 = 1.4;
+  P('hall', 0, -40, 0, { y: TOP2, s: 0.9 });   // Càn Thanh Cung
+  P('shrine', 0, -55, 0, { y: TOP2, s: 2.0 }); // Giao Thái Điện
+  P('hall', 0, -70, 0, { y: TOP2, s: 0.9 });   // Khôn Ninh Cung
+  slab(0, -26.8, 8, 1.2, 0, 0.7);
+  for (const s of [-1, 1]) {
+    for (const z of [-40, -58, -76]) { P('court', s * 38, z, -s * PI / 2); P('court', s * 58, z, -s * PI / 2); }
+    P('lamp', s * 10, -30, 0); P('lamp', s * 10, -80, 0);
+    P('guardian', s * 5, -29, 0); P('banner', s * 14, -32, 0, { y: 0 });
+    P('peach', s * 24, -34, 0); P('peach', s * 24, -62, 0); P('scholar', s * 24, -48, 0); P('scholar', s * 24, -76, 0);
+    P('spear', s * 4, -32, 0);
+  }
+  P('xbow', -9, -24, PI); P('xbow', 9, -24, PI);
+
+  /* ===== ngự hoa viên ===== */
+  innerWall(-90, 0.8);       // Thuận Trinh Môn
+  for (let i = 0; i < 48; i++) {
+    const x = (rnd() - 0.5) * 130, z = -93 - rnd() * 13;
+    if (Math.abs(x) < 7) continue;
+    P(['peach', 'pine', 'jujube', 'mulberry'][(rnd() * 4) | 0], x, z, rnd() * 6, { s: 0.8 + rnd() * 0.4 });
+  }
+  for (const s of [-1, 1]) { P('shrine', s * 30, -100, 0); P('beacon', s * 54, -100, 0); P('well', s * 16, -98, 0); P('peak', s * 12, -103, rnd() * 6, { s: 0.5 }); }
+  P('peak', 0, -102, 1, { s: 0.6 });
+
+  /* ===== chiến trường phía nam: máy bắn đá, cờ hiệu, trống ===== */
+  for (const sg of [-1, 1]) { P('trebuchet', sg * 44, 210, PI); P('banner', sg * 30, 214, 0); P('banner', sg * 56, 200, 0); P('drumw', sg * 6, 214, 0); P('banner', sg * 3, 232, 0); }
+
+  /* ===== lính trên tường ===== */
+  const post = (x, z, nx, nz, key, ry) => P(key, x - 0.6 * nx, z - 0.6 * nz, ry, { y: WALL_TOP });
+  for (const x of [-66, -54, -42, -30, 30, 42, 54, 66]) post(x, -WZ, 0, -1, 'xbow', PI);
+  for (const z of [-90, -66, -42, -18, 18, 42, 66, 90]) { post(WX, z, 1, 0, 'spear', PI / 2); post(-WX, z, -1, 0, 'xbow', -PI / 2); }
+  patrols.push({ key: 'spear', a: [-70, -WZ + 0.6], b: [-14, -WZ + 0.6], y: WALL_TOP, t: 0.3 });
+  patrols.push({ key: 'spear', a: [14, -WZ + 0.6], b: [70, -WZ + 0.6], y: WALL_TOP, t: 0.8 });
+  patrols.push({ key: 'general', a: [WX - 0.6, -100], b: [WX - 0.6, 100], y: WALL_TOP, t: 0.2 });
+  patrols.push({ key: 'spear', a: [-WX + 0.6, 100], b: [-WX + 0.6, -100], y: WALL_TOP, t: 0.6 });
+  P('crossbowM', 40, -WZ + 3.2, PI, { y: WALL_TOP }); P('crossbowM', -40, -WZ + 3.2, PI, { y: WALL_TOP });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P('beacon', sx * (WX + 12), sz * (WZ + 12) - 0, 0);
+
+  /* ===== vùng ngoài cung ===== */
+  /* ruộng bậc thang hai bên */
+  for (const s of [-1, 1]) for (let x = 124; x <= 148; x += 4) for (let z = -20; z <= 20; z += 4) P('paddy', s * x, z, 0);
+  P('farmer', -130, 0, 0.3, { anim: 'Idle' }); P('farmer', 140, -8, 2, { anim: 'Idle' });
+  P('farm', -122, 40, PI / 2); P('farm', 122, 44, -PI / 2); P('mill', 130, 80, 0);
+  /* doanh trại phía đông-bắc */
+  P('palisade', 150, -70, 0); P('palisade', 150, -54, PI); P('palisade', 142, -62, PI / 2); P('palisade', 158, -62, -PI / 2);
+  P('campgate', 134, -62, PI / 2); P('tent', 148, -64, 0); P('tent', 152, -60, 1); P('cmdtent', 150, -48, 0.4); P('banner', 156, -68, 0);
+  P('spear', 130, -66, PI / 2); P('spear', 130, -58, PI / 2);
+  /* Cảnh sơn (núi phía bắc) + dãy núi xa */
+  P('peak', 0, -200, 0.5, { s: 3.4 }); P('peak', -42, -190, 2, { s: 2.4 }); P('peak', 44, -192, 4, { s: 2.6 });
+  const far = [[-260, -150, 4], [-180, -280, 3.4], [-90, -300, 4.4], [100, -300, 4], [200, -270, 3.6], [270, -140, 4.2], [300, 0, 3.8], [-300, 20, 3.6], [-280, 160, 3.2], [290, 170, 3.4]];
+  for (const [x, z, s] of far) P('peak', x, z, rnd() * 6, { s });
+  /* cây rừng quanh khu vực */
+  const treeKeys = ['scholar', 'jujube', 'mulberry', 'elm', 'pine', 'lacquer', 'peach'];
+  let placed = 0, tries = 0;
+  while (placed < 220 && tries++ < 8000) {
+    const x = (rnd() - 0.5) * 520, z = (rnd() - 0.5) * 560 - 20;
+    const nearCity = Math.abs(x) < 112 && z > -150 && z < 142;
+    const avenue = Math.abs(x) < 20 && z > 130;
+    const paddy = Math.abs(x) > 118 && Math.abs(x) < 154 && Math.abs(z) < 26;
+    const camp = x > 124 && x < 168 && z > -80 && z < -40;
+    const hill = Math.abs(x) < 70 && z < -150;
+    if (nearCity || avenue || paddy || camp || hill) continue;
+    P(treeKeys[(rnd() * treeKeys.length) | 0], x, z, rnd() * 6, { s: 0.9 + rnd() * 0.5 });
+    placed++;
+  }
+  for (const [x, z] of [[-170, -40], [-176, -30], [180, 60], [188, 70], [-150, 110], [160, 130]]) P('bamboo', x, z, rnd() * 6);
+}
+
+/* ---------- đặt mô hình ---------- */
+const hasSkin = g => { let s = false; g.scene.traverse(o => { if (o.isSkinnedMesh) s = true; }); return s; };
+function makeInstance(g) {
+  const obj = hasSkin(g) ? SkeletonUtils.clone(g.scene) : g.scene.clone(true);
+  obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = !o.isSkinnedMesh; } });
+  return obj;
+}
+function play(obj, g, clipName) {
+  if (!g.animations.length) return;
+  const mixer = new THREE.AnimationMixer(obj);
+  const clips = hasSkin(g) ? [THREE.AnimationClip.findByName(g.animations, clipName || 'Idle') || g.animations[0]] : g.animations;
+  clips.forEach(c => mixer.clipAction(c).play());
+  mixer.update(Math.random() * 5);
+  mixers.push(mixer);
+}
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+function buildInstanced(g, items, castShadow) {
+  g.scene.updateMatrixWorld(true);
+  g.scene.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const geo = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+    const im = new THREE.InstancedMesh(geo, mesh.material, items.length);
+    items.forEach((q, i) => {
+      const sc = q.s == null ? [1, 1, 1] : Array.isArray(q.s) ? q.s : [q.s, q.s, q.s];
+      _m.compose(_p.set(q.x, q.y ?? 0, q.z), _q.setFromAxisAngle(_up, q.ry), _s.set(...sc));
+      im.setMatrixAt(i, _m);
+    });
+    im.castShadow = castShadow; im.receiveShadow = true; im.frustumCulled = false;
+    world.add(im);
+  });
+}
+
+async function build() {
+  layout();
+  const keys = [...new Set([...queue.map(q => q.key), ...patrols.map(p => p.key)])];
+  let done = 0;
+  const bar = document.querySelector('#bar i'), pct = document.getElementById('pct');
+  await Promise.all(keys.map(k => loadModel(N[k]).then(() => { done++; bar.style.width = (done / keys.length * 100) + '%'; pct.textContent = done + ' / ' + keys.length + ' mô hình'; })));
+
+  /* nhóm instanced */
+  for (const key of INSTANCED) {
+    const items = queue.filter(q => q.key === key);
+    if (items.length) buildInstanced(await loadModel(N[key]), items, key !== 'flag' && key !== 'earth');
+  }
+  for (const q of queue) {
+    if (INSTANCED.has(q.key)) continue;
+    const g = await loadModel(N[q.key]);
+    const obj = makeInstance(g);
+    obj.position.set(q.x, q.y ?? 0, q.z);
+    obj.rotation.y = q.ry;
+    if (q.s != null) Array.isArray(q.s) ? obj.scale.set(...q.s) : obj.scale.setScalar(q.s);
+    world.add(obj);
+    if (g.animations.length) play(obj, g, q.anim);
+    else { obj.updateMatrixWorld(true); obj.matrixAutoUpdate = false; obj.updateMatrix(); }
+    if (q.key === 'paddy') obj.traverse(o => { if (o.isMesh) o.castShadow = false; });
+  }
+  for (const p of patrols) {
+    const g = await loadModel(N[p.key]);
+    const obj = makeInstance(g); world.add(obj);
+    const mixer = new THREE.AnimationMixer(obj);
+    mixer.clipAction(THREE.AnimationClip.findByName(g.animations, 'Walk') || g.animations[0]).play();
+    mixers.push(mixer);
+    p.obj = obj; p.len = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]);
+  }
+  if (!NOBATTLE) await buildBattle();
+}
+
+/* ---------- gallery (kiểm tra hướng/kích thước từng mô hình) ---------- */
+async function gallery() {
+  let i = 0; const cols = 9;
+  for (const k of Object.keys(N)) {
+    const g = await loadModel(N[k]);
+    const obj = makeInstance(g);
+    const cx = (i % cols) * 16 - (cols - 1) * 8, cz = Math.floor(i / cols) * 16;
+    obj.position.set(cx, 0, cz); world.add(obj);
+    if (g.animations.length) play(obj, g, 'Idle');
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+    const x = c.getContext('2d'); x.font = 'bold 28px sans-serif'; x.fillStyle = '#000'; x.fillText(k, 4, 40);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+    sp.scale.set(8, 2, 1); sp.position.set(cx, 0.5, cz + 6); world.add(sp);
+    i++;
+  }
+  camera.position.set(0, 90, 110); controls.target.set(0, 0, 25);
+}
+
+/* ================= CHIẾN TRẬN CÔNG THÀNH ================= */
+/* Kịch bản tất định theo thời gian t (giây): 0→BATTLE_T. Tua/quay video bằng __citadel.battle.setTime(t). */
+const BATTLE_T = 112;
+const battle = { t: 0, playing: true, speed: 1, agents: [], shots: [], fx: [], ladders: [], planks: [], ready: false };
+const BR = mulberry32(2025);
+const lerp = (a, b, u) => a + (b - a) * u;
+const WALLZ = WZ - 0.6;               // mặt đi bộ phía trong của tường nam
+const LADDER_FOOT_Z = 116.6;
+
+class Path {
+  constructor(t, x, y, z, face) { this.w = [{ t, x, y, z, mode: 'Idle', face }]; }
+  get last() { return this.w[this.w.length - 1]; }
+  go(x, y, z, speed, mode = 'Walk') {
+    const l = this.last, d = Math.hypot(x - l.x, y - l.y, z - l.z) || 0.001;
+    l.mode = mode; this.w.push({ t: l.t + d / speed, x, y, z, mode: 'Idle' }); return this;
+  }
+  wait(dt, face) { const l = this.last; l.mode = 'Idle'; if (face != null) l.face = face; this.w.push({ t: l.t + dt, x: l.x, y: l.y, z: l.z, mode: 'Idle' }); return this; }
+  until(t, face) { return this.wait(Math.max(0, t - this.last.t), face); }
+}
+function compile(a) {
+  const w = a.w;
+  for (let i = 0; i < w.length; i++) {
+    const n = w[i + 1];
+    if (n && w[i].mode !== 'Idle' && Math.hypot(n.x - w[i].x, n.z - w[i].z) > 0.01) w[i].ry = Math.atan2(n.x - w[i].x, n.z - w[i].z);
+    else w[i].ry = w[i].face ?? (i > 0 ? w[i - 1].ry : a.face0 ?? 0);
+    w[i].sp = n ? Math.hypot(n.x - w[i].x, n.y - w[i].y, n.z - w[i].z) / Math.max(1e-3, n.t - w[i].t) : 0;
+  }
+}
+function posAt(a, t) {
+  const w = a.w, n = w.length;
+  if (t <= w[0].t) return { x: w[0].x, y: w[0].y, z: w[0].z, ry: w[0].ry, mode: 'Idle', sp: 0 };
+  if (t >= w[n - 1].t) { const l = w[n - 1]; return { x: l.x, y: l.y, z: l.z, ry: l.ry, mode: 'Idle', sp: 0 }; }
+  let i = a._i || 0; if (i >= n - 1 || w[i].t > t) i = 0;
+  while (i < n - 2 && w[i + 1].t <= t) i++; a._i = i;
+  const A = w[i], B = w[i + 1], u = (t - A.t) / (B.t - A.t);
+  return { x: lerp(A.x, B.x, u), y: lerp(A.y, B.y, u), z: lerp(A.z, B.z, u), ry: A.ry, mode: A.mode, sp: A.sp };
+}
+const deckY = z => { const d = Math.abs(z - 126); if (d >= 6) return 0; const T = [[0, 4.0], [2, 3.9], [3, 2.8], [4, 1.8], [5, 1.0], [6, 0.0]]; for (let i = 0; i < T.length - 1; i++) if (d <= T[i + 1][0]) return lerp(T[i][1], T[i + 1][1], (d - T[i][0]) / (T[i + 1][0] - T[i][0])); return 0; };
+const alive = (a, t) => !a.fall || t < a.fall.t;
+
+const tintCache = new Map();
+function tint(obj, rgb) {
+  obj.traverse(o => {
+    if (!o.isMesh) return;
+    const k = o.material.uuid + rgb.join();
+    let m = tintCache.get(k);
+    if (!m) { m = o.material.clone(); m.color.setRGB(...rgb); tintCache.set(k, m); }
+    o.material = m;
+  });
+}
+const ATT_RGB = [1, 0.52, 0.42], DEF_RGB = [0.7, 0.85, 1];
+
+async function agent(key, side, path, o = {}) {
+  const g = await loadModel(N[key]);
+  const obj = makeInstance(g);
+  tint(obj, side === 'att' ? ATT_RGB : DEF_RGB);
+  obj.rotation.order = 'YXZ'; world.add(obj);
+  const mixer = new THREE.AnimationMixer(obj), acts = {};
+  for (const nm of ['Idle', 'Walk', 'Run']) {
+    const c = THREE.AnimationClip.findByName(g.animations, nm);
+    if (c) { const ac = mixer.clipAction(c); ac.play(); ac.setEffectiveWeight(nm === 'Idle' ? 1 : 0); acts[nm] = ac; }
+  }
+  mixer.update(BR() * 2);
+  const a = { obj, mixer, acts, w: path.w, side, key, wt: { Idle: 1, Walk: 0, Run: 0 }, ...o };
+  compile(a); battle.agents.push(a); return a;
+}
+async function prop(key, path, o = {}) {
+  const g = await loadModel(N[key]);
+  const obj = makeInstance(g); obj.rotation.order = 'YXZ'; world.add(obj);
+  if (g.animations.length) play(obj, g);
+  const a = { obj, w: path.w, prop: true, side: 'att', ...o }; compile(a); battle.agents.push(a); return a;
+}
+
+function applyAgent(a, t, dt) {
+  const o = a.obj, f = a.fall;
+  if (a.hideAfter != null && t >= a.hideAfter) { o.visible = false; return; }
+  if (f && t >= f.t) {
+    const s = posAt(a, f.t), q = Math.min(1, (t - f.t) / 0.5);
+    const drop = f.drop || (a.side === 'att' && s.y > 1.5);
+    let y = s.y + q * 0.2, z = s.z;
+    if (drop) { const d = Math.min(1, (t - f.t) / 0.8); y = lerp(s.y, 0, d * d) + q * 0.2; z = s.z + (f.dz || 2.2) * d; }
+    o.position.set(s.x, y, z); o.rotation.set(-q * 1.5, s.ry, 0); o.visible = t < f.t + 18; return;
+  }
+  const s = posAt(a, t); o.visible = true;
+  o.position.set(s.x, s.y, s.z); o.rotation.set(0, s.ry, 0);
+  if (a.prop) return;
+  for (const k in a.wt) { a.wt[k] += ((k === s.mode ? 1 : 0) - a.wt[k]) * Math.min(1, dt * 10); a.acts[k]?.setEffectiveWeight(a.wt[k]); }
+  const rate = s.mode === 'Run' ? s.sp / 4.0 : s.mode === 'Walk' ? s.sp / 1.6 : 1;
+  a.mixer.update(dt * Math.max(0.3, Math.min(2.5, rate)));
+}
+
+/* ----- sprite hiệu ứng ----- */
+const spriteTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.4, '#fffa'); g.addColorStop(1, '#fff0');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+})();
+function addFx(kind, t0, dur, x, y, z, size) {
+  const additive = kind === 'fire';
+  const m = new THREE.SpriteMaterial({ map: spriteTex, transparent: true, depthWrite: false, fog: true,
+    color: kind === 'fire' ? 0xff7a1c : kind === 'smoke' ? 0x2e2a28 : 0x9a8c78, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+  const s = new THREE.Sprite(m); s.visible = false; scene.add(s);
+  battle.fx.push({ kind, t0, dur, x, y, z, size, s, ph: BR() * 6 });
+}
+function updateFx(t) {
+  for (const f of battle.fx) {
+    const u = (t - f.t0) / f.dur;
+    if (u < 0 || u >= 1) { f.s.visible = false; continue; }
+    f.s.visible = true;
+    if (f.kind === 'dust') { f.s.scale.setScalar(f.size * (0.4 + 1.6 * u)); f.s.material.opacity = 0.6 * (1 - u); f.s.position.set(f.x, f.y + u * 3, f.z); }
+    else if (f.kind === 'fire') { const fl = 1 + 0.25 * Math.sin(t * 17 + f.ph); f.s.scale.set(f.size * fl * 0.8, f.size * fl * 1.2, 1); f.s.material.opacity = Math.min(1, (1 - u * u) * 1.2); f.s.position.set(f.x, f.y + f.size * 0.5, f.z); }
+    else { f.s.scale.setScalar(f.size * (1 + 2.5 * u)); f.s.material.opacity = 0.5 * (1 - u); f.s.position.set(f.x + u * 3, f.y + 2 + u * 10, f.z); }
+  }
+}
+
+/* ----- tên, đá ----- */
+function addShot(kind, t0, dur, from, to, H, fire = false) { battle.shots.push({ kind, t0, dur, from: new THREE.Vector3(...from), to: new THREE.Vector3(...to), H, fire }); }
+function firePos(x, y, z, t, size = 3, dur = 5) { addFx('fire', t, dur, x, y, z, size); addFx('smoke', t, dur + 3, x, y, z, size * 1.3); }
+
+/* ================== DỰNG QUÂN ================== */
+async function buildBattle() {
+  const att = [], def = [], attX = [], defX = [], attFoot = [];
+
+  /* --- Thủ thành trên tường nam (mặt về +z) --- */
+  const defXs = []; for (let x = -66; x <= -24; x += 6) { defXs.push(x); defXs.push(-x); }
+  for (const x of defXs) {
+    def.push(await agent('xbow', 'def', new Path(0, x, WALL_TOP, WALLZ, 0), { face0: 0, shooter: true }));
+    def.push(await agent('spear', 'def', new Path(0, x + 3, WALL_TOP, WALLZ, 0), { face0: 0 }));
+  }
+  defX.push(...def.filter(a => a.shooter));
+
+  /* --- Quân công: cung nỏ dàn trận --- */
+  for (const s of [-1, 1]) for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
+    const x = s * (16 + c * 4.2), z = 176 + r * 4.5;
+    const a = await agent('xbow', 'att', new Path(0, x, 0, z, PI), { face0: PI, shooter: true });
+    attX.push(a); att.push(a);
+  }
+  /* tướng + kỵ binh */
+  att.push(await agent('general', 'att', new Path(0, 0, 0, 222, PI), { face0: PI, noDie: true }));
+  for (const x of [-9, -5, 5, 9]) await agent('horse', 'att', new Path(0, x, 0, 226 + Math.abs(x) * 0.3, PI), { face0: PI, noDie: true });
+
+  /* --- Quân giáo dự bị --- */
+  const reserve = [];
+  for (const s of [-1, 1]) for (let k = 0; k < 8; k++) {
+    const col = k % 4, row = (k / 4) | 0, x = s * (12 + col * 2.2), z = 206 + row * 2.6;
+    const p = new Path(0, x, 0, 262 + row * 2.6, PI).go(x, 0, z, 2.3, 'Walk').until(60).go(x, 0, 276, 2.6, 'Walk');
+    const a = await agent('spear', 'att', p, { face0: PI }); reserve.push(a); attFoot.push(a); att.push(a);
+  }
+
+  /* --- Hai cánh quân tập kích tường: cầu ván + thang --- */
+  const ladders = [-62, -46, 46, 62];
+  for (const s of [-1, 1]) for (let k = 0; k < 16; k++) {
+    const col = k % 4, row = (k / 4) | 0, li = k % 2, j = (k / 2) | 0;
+    const sx = s * 54 + (col - 1.5) * 1.8, hz = 194 + row * 2.2, lx = s * (li ? 62 : 46);
+    const p = new Path(0, sx, 0, 250 + row * 2.2, PI).go(sx, 0, hz, 2.2, 'Walk');
+    p.until(28 + j * 1.0 + li * 0.5).go(lx, 0, 146, 4.4, 'Run').go(lx, 0, 135, 4.4, 'Run');
+    const tPlank = p.last.t;
+    p.go(lx, 0.35, 132, 4.2, 'Run').go(lx, 0.35, 121, 4.2, 'Run').go(lx, 0, 118, 4.2, 'Run').go(lx, 0, LADDER_FOOT_Z, 4.2, 'Run');
+    const tFoot = p.last.t;
+    p.go(lx, 6.5, 111.9, 2.6, 'Run').go(lx + (j - 3.5) * 0.7, 6.5, WALLZ - 0.6, 1.6, 'Walk').wait(30, PI);
+    const a = await agent('spear', 'att', p, { face0: PI, tPlank, tFoot, tTop: p.w[p.w.length - 2].t });
+    if (k % 5 === 1) a.killAt = (tPlank + tFoot) / 2 - 1.0;       // trúng tên khi đang xông lên cầu ván
+    else a.fall = { t: a.tTop + 2.5 + j * 1.8, drop: true, dz: 2.6 }; // bị đẩy ngã khỏi thang
+    attFoot.push(a); att.push(a);
+  }
+
+  /* --- Xe phá cổng + 8 lính đẩy --- */
+  const cartP = new Path(0, 40, 0, 226, PI).go(40, 0, 150, 2.4, 'Walk').go(40, 0, 136, 2.4, 'Walk').go(8, 0, 134.5, 2.4, 'Walk').go(0, 0, 133.5, 2.4, 'Walk');
+  for (const z of [131, 129, 127, 123, 121, 118.5]) cartP.go(0, deckY(z), z, 2.2, 'Walk');
+  cartP.go(0, 0, 116.2, 2.2, 'Walk');
+  const tRam = cartP.last.t;
+  for (let i = 0; i < 18; i++) cartP.go(0, 0, i % 2 ? 116.4 : 115.0, i % 2 ? 1.4 : 5, 'Walk');
+  const cart = await prop('supply', cartP, { hideAfter: 100 });
+  const pushers = [];
+  for (let i = 0; i < 8; i++) {
+    const ox = i % 2 ? 1.5 : -1.5, oz = 3.4 + ((i / 2) | 0) * 2.0;
+    const pp = new Path(cartP.w[0].t, 40 + ox, 0, 226 + oz, PI); pp.w.length = 0;
+    for (const w of cartP.w) pp.w.push({ ...w, x: w.x + ox * (w.z < 134 && w.z > 118 ? 0.55 : 1), z: w.z + oz, y: Math.max(w.y > 0.2 ? 0 : 0, deckY(w.z + oz)) });
+    const a = await agent('spear', 'att', pp, { face0: PI }); pushers.push(a); attFoot.push(a); att.push(a);
+  }
+
+  /* --- Cầu ván + thang (hiện theo kịch bản) --- */
+  const wood = new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 1 });
+  for (const lx of ladders) {
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.3, 14), wood);
+    plank.position.set(lx, 0.2, 126); plank.castShadow = plank.receiveShadow = true; plank.visible = false; scene.add(plank); battle.planks.push(plank);
+    const g = new THREE.Group(), L = 8.3;
+    for (const sx of [-0.45, 0.45]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.1, L, 0.14), wood); r.position.set(sx, L / 2, 0); g.add(r); }
+    for (let i = 1; i < 12; i++) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.08), wood); r.position.set(0, i * L / 12, 0); g.add(r); }
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    g.position.set(lx, 0, LADDER_FOOT_Z); g.rotation.x = -Math.atan2(4.75, 6.9); g.visible = false;
+    scene.add(g); battle.ladders.push(g);
+  }
+  battle.plankT = 24; battle.ladderT = 34;
+
+  /* ================== SỰ KIỆN ================== */
+  const defSpears = def.filter(a => !a.shooter && !a.noDie);
+  const pickAlive = (arr, t) => { const c = arr.filter(a => alive(a, t)); return c[(BR() * c.length) | 0]; };
+  const eye = (p, h = 1.3) => [p.x, p.y + h, p.z];
+
+  /* tên hạ gục: quân công trúng tên của thủ thành */
+  const killShot = (victim, tHit) => {
+    const sh = defX[(BR() * defX.length) | 0], dur = 0.9 + 0.012 * 60;
+    const tp = posAt(victim, tHit), t0 = tHit - dur, sp = posAt(sh, t0);
+    addShot('arrow', t0, dur, eye(sp), [tp.x, tp.y + 1.1, tp.z], 8);
+    victim.fall = { t: tHit, drop: false };
+  };
+  for (const a of attFoot) if (a.killAt != null) killShot(a, a.killAt);
+  /* lính đẩy xe lần lượt trúng tên / đá */
+  pushers.forEach((a, i) => killShot(a, tRam + 6 + i * 3.4));
+  /* dự bị trúng vài tên */
+  reserve.filter((_, i) => i % 5 === 2).forEach((a, i) => killShot(a, 30 + i * 9));
+
+  /* tên của quân công hạ gục vài thủ binh */
+  defSpears.filter((_, i) => i % 4 === 1).forEach((a, i) => {
+    const tHit = 26 + i * 4.3, sh = attX[(BR() * attX.length) | 0], dur = 1.9, t0 = tHit - dur, sp = posAt(sh, t0);
+    addShot('arrow', t0, dur, eye(sp), [a.w[0].x, WALL_TOP + 1.1, a.w[0].z], 14, tHit > 40);
+    a.fall = { t: tHit, drop: false };
+    if (tHit > 40) firePos(a.w[0].x, WALL_TOP, a.w[0].z, tHit, 2.2, 4);
+  });
+  /* thủ binh cạnh thang ngã khi giáp lá cà */
+  for (const lx of ladders) {
+    const near = defSpears.filter(a => !a.fall).sort((p, q) => Math.abs(p.w[0].x - lx) - Math.abs(q.w[0].x - lx))[0];
+    const first = attFoot.filter(a => a.tTop && Math.abs(a.w[a.w.length - 1].x - lx) < 4).map(a => a.tTop).sort((p, q) => p - q)[0];
+    if (near && first) near.fall = { t: first + 4, drop: false };
+  }
+  /* xe phá cổng bị đá của thủ thành đập + cháy */
+  addShot('boulder', tRam + 9, 1.1, [0, 12, WZ - 2], [0, 2, 116], 4);
+  addFx('dust', tRam + 10, 3, 0, 1, 116, 7);
+  firePos(0, 1.5, 115.5, tRam + 10, 4.5, 24);
+  cart.hideAfter = tRam + 36;
+
+  /* đá của máy bắn đá quân công */
+  for (const s of [-1, 1]) for (let n = 0; n < 11; n++) {
+    const t0 = 7 + n * 9 + (s > 0 ? 4.5 : 0);
+    const tx = (BR() < 0.5 ? -1 : 1) * (22 + BR() * 46), dur = 3.3;
+    addShot('boulder', t0, dur, [s * 44, 10, 208], [tx, WALL_TOP + 0.5, 112], 30);
+    addFx('dust', t0 + dur, 2.6, tx, WALL_TOP, 112, 9);
+    firePos(tx, WALL_TOP, 112.5, t0 + dur, 4, 7);
+    const v = defSpears.filter(a => alive(a, t0 + dur)).sort((p, q) => Math.abs(p.w[0].x - tx) - Math.abs(q.w[0].x - tx))[0];
+    if (v && Math.abs(v.w[0].x - tx) < 5 && !v.fall) v.fall = { t: t0 + dur, drop: false };
+  }
+
+  /* loạt tên hai phía (đa số trượt mục tiêu) */
+  const shooters = [...attX.map(a => ({ a, per: 5.2 })), ...defX.map(a => ({ a, per: 5.6 }))];
+  shooters.forEach(s => s.next = 4 + BR() * s.per);
+  const footTarget = (t) => { const c = attFoot.filter(a => alive(a, t) && posAt(a, t).z < 250); return c[(BR() * c.length) | 0]; };
+  for (let tt = 4; tt < BATTLE_T - 6; tt += 0.25) for (const s of shooters) {
+    if (tt < s.next) continue; s.next += s.per * (0.8 + BR() * 0.5);
+    const p = posAt(s.a, tt);
+    if (s.a.side === 'att') {
+      const tx = (BR() - 0.5) * 140, dur = 1.9, fireA = tt > 36 && BR() < 0.3;
+      addShot('arrow', tt, dur, eye(p), [tx, 2 + BR() * 5, 111.2], 15, fireA);
+      if (fireA) firePos(tx, 4, 111.5, tt + dur, 1.8, 3);
+    } else {
+      const v = footTarget(tt + 2); if (!v) continue;
+      const dur = 1.5 + 0.01 * Math.max(0, 200 - p.z) * 0.3 + 0.6, q = posAt(v, tt + dur);
+      addShot('arrow', tt, dur, eye(p), [q.x + (BR() - 0.5) * 3, 0.2 + BR() * 0.8, q.z + (BR() - 0.5) * 3], 10);
+    }
+  }
+
+  /* --- InstancedMesh cho tên và đá --- */
+  const arrows = battle.shots.filter(s => s.kind === 'arrow'), bould = battle.shots.filter(s => s.kind === 'boulder');
+  const ag = new THREE.CylinderGeometry(0.035, 0.035, 1.5, 4); ag.rotateX(PI / 2);
+  battle.arrowMesh = new THREE.InstancedMesh(ag, new THREE.MeshBasicMaterial({ color: 0xffffff }), arrows.length);
+  arrows.forEach((s, i) => battle.arrowMesh.setColorAt(i, new THREE.Color(s.fire ? 0xff8a1c : 0x2a2018)));
+  battle.arrowMesh.frustumCulled = false; scene.add(battle.arrowMesh);
+  battle.boulderMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.0, 1), new THREE.MeshStandardMaterial({ color: 0x6a645c, roughness: 1, flatShading: true }), bould.length);
+  battle.boulderMesh.castShadow = true; battle.boulderMesh.frustumCulled = false; scene.add(battle.boulderMesh);
+  battle.arrows = arrows; battle.boulders = bould;
+  battle.shooters = shooters; battle.tRam = tRam;
+
+  /* khí quyển chiến trường */
+  scene.background.set(0xcbbfa9); scene.fog.color.set(0xcbbfa9); scene.fog.near = 260; scene.fog.far = 820;
+  sun.color.set(0xffdfb0);
+  battle.ready = true; battle.setTime(0);
+}
+
+const _z0 = new THREE.Matrix4().makeScale(0, 0, 0), _pp = new THREE.Vector3(), _vv = new THREE.Vector3(), _qq = new THREE.Quaternion(), _one = new THREE.Vector3(1, 1, 1), _lk = new THREE.Matrix4();
+function updateShots(t) {
+  for (const [list, mesh, isArrow] of [[battle.arrows, battle.arrowMesh, true], [battle.boulders, battle.boulderMesh, false]]) {
+    if (!mesh) continue;
+    list.forEach((s, i) => {
+      const u = (t - s.t0) / s.dur;
+      if (u < 0 || u > 1) { mesh.setMatrixAt(i, _z0); return; }
+      _pp.lerpVectors(s.from, s.to, u); _pp.y += 4 * s.H * u * (1 - u);
+      if (isArrow) {
+        _vv.copy(s.to).sub(s.from); _vv.y += 4 * s.H * (1 - 2 * u);
+        _lk.lookAt(_vv.add(_pp), _pp, _up); _qq.setFromRotationMatrix(_lk);
+        _m.compose(_pp, _qq, _one);
+      } else { _m.compose(_pp, _qq.identity(), _s.set(1.1, 1.1, 1.1)); }
+      mesh.setMatrixAt(i, _m);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+battle.setTime = (t, dt = 0) => {
+  if (!battle.ready) return;
+  battle.t = t;
+  for (const a of battle.agents) applyAgent(a, t, dt);
+  battle.planks.forEach(p => { const u = Math.min(1, Math.max(0, (t - battle.plankT) / 1.2)); p.visible = u > 0; p.scale.set(1, u, 1); });
+  battle.ladders.forEach(l => { const u = Math.min(1, Math.max(0, (t - battle.ladderT) / 1.0)); l.visible = u > 0; l.scale.setScalar(Math.max(0.01, u)); });
+  updateShots(t); updateFx(t);
+  const h = document.getElementById('hud'); if (h) h.textContent = `⚔ Chiến trận  ${t.toFixed(0).padStart(3, ' ')}s / ${BATTLE_T}s`;
+};
+function battleStep(dt) {
+  if (!battle.ready) return;
+  if (!battle.playing) { battle.setTime(battle.t, 0); return; }
+  let t = battle.t + dt * battle.speed;
+  if (t > BATTLE_T) { t = 0; for (const a of battle.agents) a._i = 0; }
+  battle.setTime(t, dt * battle.speed);
+}
+
+/* ---------- góc nhìn & điều khiển ---------- */
+const VIEWS = {
+  'Toàn cảnh': [[190, 170, 330], [0, 0, 10]],
+  'Đại lộ & Đoan Môn': [[40, 14, 235], [0, 8, 150]],
+  'Hào & Ngọ Môn': [[-46, 12, 170], [0, 8, 110]],
+  'Kim Thủy Hà': [[-40, 12, 118], [0, 2, 94]],
+  'Thái Hòa Điện': [[-48, 18, 92], [0, 10, 36]],
+  'Ngoại triều (cao)': [[110, 90, 120], [0, 4, 20]],
+  'Nội đình': [[-60, 30, -6], [0, 6, -55]],
+  'Ngự hoa viên': [[60, 22, -78], [0, 3, -100]],
+  'Trên tường': [[-76, 10.5, 118], [-20, 8, 100]],
+  'Doanh trại ngoài': [[100, 30, -10], [148, 3, -60]],
+  '⚔ Toàn chiến trường': [[150, 70, 260], [0, 4, 150]],
+  '⚔ Cầu & cổng Ngọ Môn': [[24, 9, 146], [0, 4, 118]],
+  '⚔ Thang leo tường': [[-100, 13, 150], [-54, 5, 113]],
+  '⚔ Từ tường nhìn xuống': [[-40, 11, 104], [-40, 2, 165]],
+  '⚔ Bên trận cung thủ': [[-40, 5, 196], [-10, 7, 118]],
+};
+const ui = document.getElementById('ui');
+let tween = null, orbiting = false;
+function goTo(name) {
+  const [p, t] = VIEWS[name];
+  tween = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: new THREE.Vector3(...p), t1: new THREE.Vector3(...t) };
+}
+for (const n in VIEWS) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => goTo(n); ui.appendChild(b); }
+const ob = document.createElement('button'); ob.textContent = 'Tự xoay: tắt';
+ob.onclick = () => { orbiting = !orbiting; controls.autoRotate = orbiting; controls.autoRotateSpeed = 0.8; ob.textContent = 'Tự xoay: ' + (orbiting ? 'bật' : 'tắt'); ob.classList.toggle('on', orbiting); };
+ui.appendChild(ob);
+
+const mkBtn = (txt, fn) => { const b = document.createElement('button'); b.textContent = txt; b.onclick = () => fn(b); ui.appendChild(b); return b; };
+mkBtn('⏸ Tạm dừng trận', b => { battle.playing = !battle.playing; b.textContent = battle.playing ? '⏸ Tạm dừng trận' : '▶ Tiếp tục trận'; });
+mkBtn('↺ Đánh lại từ đầu', () => { for (const a of battle.agents) a._i = 0; battle.setTime(0); });
+mkBtn('Tốc độ: x1', b => { battle.speed = battle.speed === 1 ? 2 : battle.speed === 2 ? 4 : 1; b.textContent = 'Tốc độ: x' + battle.speed; });
+const hud = document.createElement('div'); hud.id = 'hud';
+hud.style.cssText = 'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);padding:6px 16px;border-radius:999px;background:#2b2218cc;color:#fff;font:600 13px ui-monospace,monospace;white-space:pre';
+document.body.appendChild(hud);
+
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+/* ---------- vòng lặp ---------- */
+const clock = new THREE.Clock();
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  for (const m of mixers) m.update(dt);
+  battleStep(dt);
+  for (const p of patrols) {
+    if (!p.obj) continue;
+    p.t = (p.t ?? 0) + dt * 1.1 / p.len;
+    const c = p.t % 2, u = c < 1 ? c : 2 - c, dir = c < 1 ? 1 : -1;
+    p.obj.position.set(p.a[0] + (p.b[0] - p.a[0]) * u, p.y, p.a[1] + (p.b[1] - p.a[1]) * u);
+    p.obj.rotation.y = Math.atan2((p.b[0] - p.a[0]) * dir, (p.b[1] - p.a[1]) * dir);
+  }
+  if (tween) {
+    tween.t = Math.min(1, tween.t + dt / 2.4);
+    const e = tween.t < .5 ? 2 * tween.t * tween.t : 1 - Math.pow(-2 * tween.t + 2, 2) / 2;
+    camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e);
+    if (tween.t >= 1) tween = null;
+  }
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+try {
+  if (GALLERY) await gallery(); else await build();
+  document.getElementById('load').style.opacity = 0;
+  setTimeout(() => document.getElementById('load').remove(), 600);
+  frame();
+  window.__citadel = { THREE, scene, camera, controls, renderer, VIEWS, battle };   // dùng cho bước quay video sau
+} catch (e) {
+  console.error(e);
+  document.getElementById('load').remove();
+  const er = document.getElementById('err'); er.style.display = 'grid';
+  document.getElementById('errmsg').textContent = String(e.message || e);
+}
+</script>

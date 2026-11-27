@@ -81,16 +81,17 @@ reg(P.tent, L.tents.filter(o => !o.big), 'tent'); reg(P.ctent, L.tents.filter(o 
 for (let k = 0; k < 3; k++) reg(P.tree[k], L.trees.filter(o => o.kind === k), 'tree'); reg(P.peak, L.peaks, 'static');
 const boatMesh = mkInst(P.barge, L.boats.length), oxMesh = mkInst(propGeo('oxcart', 6.5), L.ox.length), hayMesh = mkInst(propGeo('hay', 3.6), L.ox.length);
 for (const o of L.ox) o.y = 0;
-const flam = [...L.tents, ...L.carts, ...L.chariots, ...L.trees, ...L.ox].filter(o => o.ign < 200); for (const o of flam) if (o.h === undefined) o.h = o.kind !== undefined ? [11, 9, 8][o.kind] * o.s : o.big ? 9 : o.rot !== undefined && L.chariots.includes(o) ? 3 : L.carts.includes(o) ? 2.4 : 3.2;
+const flam = [...L.tents, ...L.carts, ...L.chariots, ...L.trees, ...L.ox].filter(o => o.ign < 200); for (const o of flam) if (o.h === undefined) o.h = o.big ? 5 : o.kind !== undefined ? [11, 9, 8][o.kind] * o.s : o.big ? 9 : o.rot !== undefined && L.chariots.includes(o) ? 3 : L.carts.includes(o) ? 2.4 : 3.2;
 for (const { items } of sets) for (const o of items) o.y = G(o.x, o.z);
 for (const o of flam) o.y = G(o.x, o.z);
+{ const cs = new Set(L.carts), hs = new Set(L.chariots), ts = new Set(L.tents), os = new Set(L.ox); for (const o of flam) { o.cart = cs.has(o); o.struct = o.kind === undefined; o.r = o.big ? 4.2 : ts.has(o) ? 2.4 : cs.has(o) ? 1.9 : hs.has(o) ? 2.3 : os.has(o) ? 2 : 2; } }
 function oxPos(o, t) { const k = o.tr; let j = 0; while (j < k.length - 2 && k[j + 1][0] <= t) j++; const a = k[j], b = k[j + 1], u = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0])) : 0; o.x = lerp(a[1], b[1], u); o.z = lerp(a[2], b[2], u); o.y = G(o.x, o.z); o.mv = u > 0 && u < 1; if (o.yaw === undefined) o.yaw = Math.atan2(b[1] - a[1], b[2] - a[2]); }
 for (const a of ARROWS) { a.y0 = G(a.x0, a.z0); a.y1 = G(a.x1, a.z1); }
 function updProps(t) {
   for (const { mesh, items, kind } of sets) { items.forEach((o, i) => { const y = o.y, s = o.s || 1; let col = WHITE, sy = s, sw = 0;
     if (kind === 'banner') { const wind = 0.05 + 0.1 * sm(10, 14, t); sw = Math.sin(t * 2.2 + o.ph) * wind; col = SIDEC[o.side]; }
-    if (o.ign !== undefined && o.ign < 200) { const b = clamp((t - o.ign) / (o.burn * 0.6)), done = clamp((t - o.ign - o.burn) / 8); if (b > 0) { _C.copy(WHITE).lerp(CHAR, b * 0.93); col = _C; } if (kind === 'tent' || kind === 'cart') sy = s * (1 - 0.65 * done); if (kind === 'tree') sy = s * (1 - 0.25 * done); }
-    mesh.setMatrixAt(i, matr(o.x, y - 0.05, o.z, o.rot || 0, s, sy, 0, sw)); mesh.setColorAt(i, col); });
+    if (o.ign !== undefined && o.ign < 200) { const b = clamp((t - o.ign) / (o.burn * (kind === 'tree' ? 0.6 : 0.35))), done = clamp((t - o.ign - o.burn) / 8); if (b > 0) { _C.copy(WHITE).lerp(CHAR, b * 0.93); col = _C; } if (kind === 'tent' || kind === 'cart') sy = s * (1 - 0.65 * done); if (kind === 'tree') sy = s * (1 - 0.25 * done); }
+    const bs = o.ign !== undefined && o.ign < 200 && (kind === 'tent' || kind === 'cart') ? clamp((t - o.ign - o.burn * 0.5) / (o.burn * 0.5 + 6)) : 0; mesh.setMatrixAt(i, matr(o.x, y - 0.05 - bs * 0.5, o.z, o.rot || 0, s, sy, bs * 0.12 * Math.sin(o.x), sw + bs * 0.15 * Math.cos(o.z))); mesh.setColorAt(i, col); });
     mesh.count = items.length; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
   L.ox.forEach((o, i) => { oxPos(o, t); const a = t - o.ign, b = clamp(a / 20); _C.copy(WHITE).lerp(CHAR, b * 0.9); oxMesh.setMatrixAt(i, matr(o.x, o.y + (o.mv ? Math.abs(Math.sin(t * 9 + i)) * 0.12 : 0), o.z, o.yaw, 1, 1 - 0.3 * clamp((a - o.burn) / 8), 0, o.mv ? Math.sin(t * 7 + i) * 0.04 : 0)); oxMesh.setColorAt(i, _C); const hf = Math.min(1, Math.max(0, 1 - (a - o.burn * 0.5) / (o.burn * 0.5))), hs = (a > 0 ? Math.max(0.15, hf) : 1) * 1.0; hayMesh.setMatrixAt(i, matr(o.x - Math.sin(o.yaw) * 0.3, o.y + 0.85 + (o.mv ? Math.abs(Math.sin(t * 9 + i)) * 0.12 : 0), o.z - Math.cos(o.yaw) * 0.3, o.yaw, 1, hs)); hayMesh.setColorAt(i, _C); });
   hayMesh.count = L.ox.length; hayMesh.instanceMatrix.needsUpdate = true; hayMesh.instanceColor.needsUpdate = true;
@@ -132,14 +133,29 @@ const spriteMat = (additive, depthWrite = false) => new THREE.ShaderMaterial({ t
   fragmentShader: 'varying vec4 c;void main(){vec2 d=gl_PointCoord-.5;float r=length(d)*2.;if(r>1.)discard;float a=pow(1.-r,1.6);gl_FragColor=vec4(c.rgb,c.a*a);}' });
 function mkPts(n, additive) { const g = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), sz = new Float32Array(n), col = new Float32Array(n * 4); g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('size', new THREE.BufferAttribute(sz, 1).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color4', new THREE.BufferAttribute(col, 4).setUsage(THREE.DynamicDrawUsage));
   const m = new THREE.Points(g, spriteMat(additive)); m.frustumCulled = false; scene.add(m); return { m, g, pos, sz, col, n, k: 0, begin() { this.k = 0; }, add(x, y, z, s, r, gg, b, a) { if (this.k >= this.n) return; const i = this.k++; this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z; this.sz[i] = s; this.col.set([r, gg, b, a], i * 4); }, end() { this.g.setDrawRange(0, this.k); for (const a of ['position', 'size', 'color4']) this.g.attributes[a].needsUpdate = true; } }; }
-const FL = mkPts(20000, true), SMK = mkPts(10000, false), EMB = mkPts(2600, true), ARW = mkPts(3000, true);
+const FL = mkPts(34000, true), SMK = mkPts(16000, false), EMB = mkPts(7000, true), ARW = mkPts(3000, true);
 const arrowLines = (() => { const g = new THREE.BufferGeometry(), n = 700, pos = new Float32Array(n * 6); g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xd8c8a0, transparent: true, opacity: 0.8 })); m.frustumCulled = false; scene.add(m); return { m, g, pos, n, k: 0 }; })();
 const burnList = [];
+function structFire(o, t, a, env, I, gale, seed) {
+  const R = o.r * 0.8, n = Math.round(Math.min(18, Math.max(8, 11 * R / 2.2))), boost = o.cart ? 1.35 : 1, fl = 0.85 + 0.15 * Math.sin(t * 11 + seed);
+  if (env > 0.05) {
+    for (let j = 0; j < n; j++) { const ph = (t * (1.1 + 0.9 * hash(seed, j)) + hash(seed + 5, j)) % 1, ang = hash(seed, j + 20) * 6.283, rad = Math.sqrt(hash(seed, j + 21)) * R, H = o.h * (0.8 + 1.2 * hash(seed, j + 9)) * env * boost,
+        x = o.x + Math.cos(ang) * rad + WIND[0] * ph * H * 0.35 * gale, z = o.z + Math.sin(ang) * rad + WIND[1] * ph * H * 0.35 * gale, sway = Math.sin(t * 6 + j * 2 + seed) * 0.3 * ph;
+      FL.add(x + sway, o.y + o.h * 0.95 + ph * H, z, (3.4 + 3.6 * hash(seed, j + 40)) * (1 - ph * 0.65) * env * boost, 1, lerp(0.7, 0.16, ph), lerp(0.28, 0.02, ph), (1 - ph) * 0.5 * env); }
+    FL.add(o.x, o.y + o.h * 0.9, o.z, R * 3.2 * env * fl, 1, 0.4, 0.08, 0.16 * env); }
+  else if (a > o.burn) FL.add(o.x, o.y + 0.7, o.z, R * 2.6, 1, 0.28, 0.05, 0.25 * I); // than hồng âm ỉ sau khi cháy hết
+  for (let j = 0; j < 3; j++) { const life = 6, ph = ((t / life) * (0.8 + 0.4 * hash(seed, j + 50)) + hash(seed + 9, j)) % 1, y = o.h * 0.8 + ph * (38 + 40 * gale / 3), d = ph * life * gale * 1.7;
+    SMK.add(o.x + WIND[0] * d + (hash(seed, j + 60) - 0.5) * R, o.y + y, o.z + WIND[1] * d + (hash(seed, j + 70) - 0.5) * R, (9 + ph * 30) * (0.5 + 0.5 * I), 0.12, 0.105, 0.1, (1 - ph) * 0.62 * I); }
+  if (o.cart && a >= 0 && a < 1.8) { // xe lương bắt lửa: nổ bùng, tia lửa bắn tung
+    if (a < 0.5) FL.add(o.x, o.y + 2, o.z, 26 * (1 - a / 0.5), 1, 0.85, 0.45, 0.9 * (1 - a / 0.5));
+    for (let j = 0; j < 16; j++) { const ang = hash(seed, j + 80) * 6.283, sp = 5 + 9 * hash(seed, j + 81), vy = 7 + 9 * hash(seed, j + 82), al = 1 - a / 1.8;
+      EMB.add(o.x + Math.cos(ang) * sp * a, o.y + 1.2 + vy * a - 4.9 * a * a, o.z + Math.sin(ang) * sp * a, 1.6 * al + 0.5, 1, 0.75 - 0.4 * a / 1.8, 0.25, al); } }
+}
 function updFire(t, gale) {
   burnList.length = 0; FL.begin(); SMK.begin(); EMB.begin();
   for (const o of flam) { const a = t - o.ign; if (a < 0 || a > o.burn + 30) continue; const env = a < 3 ? a / 3 : a < o.burn ? 1 : Math.max(0.0, 1 - (a - o.burn) / 8), smol = a > o.burn ? clamp(1 - (a - o.burn) / 30) * 0.35 : 0, I = Math.max(env, smol), big = o.kind !== undefined ? 1.2 : 1;
     if (env > 0.05) burnList.push(o);
-    const seed = (o.x * 7.1 + o.z * 3.3) | 0, nF = env > 0.05 ? (o.kind !== undefined ? 3 : 5) : 0;
+    const seed = (o.x * 7.1 + o.z * 3.3) | 0; if (o.struct) { structFire(o, t, a, env, I, gale, seed); continue; } const nF = env > 0.05 ? 3 : 0;
     for (let j = 0; j < nF; j++) { const ph = (t * (0.9 + 0.5 * hash(seed, j)) + hash(seed + 5, j)) % 1, H = o.h * (0.3 + 0.3 * hash(seed, j + 9)) * env, x = o.x + (hash(seed, j + 20) - 0.5) * (o.kind !== undefined ? 4 : 3.4) + WIND[0] * ph * 2.5 * gale, z = o.z + (hash(seed, j + 30) - 0.5) * (o.kind !== undefined ? 4 : 3.4) + WIND[1] * ph * 2.5 * gale;
       FL.add(x, o.y + 0.8 + ph * H, z, (2.6 + 2.6 * hash(seed, j + 40)) * (1 - ph * 0.7) * env * big, 1, lerp(0.95, 0.25, ph), lerp(0.65, 0.04, ph), (1 - ph) * 0.7 * env); }
     for (let j = 0, nS = o.kind !== undefined ? (seed % 3 === 0 ? 2 : 0) : 3; j < nS; j++) { const life = 5, ph = ((t / life) * (0.8 + 0.4 * hash(seed, j + 50)) + hash(seed + 9, j)) % 1, y = o.h * 0.6 + ph * (30 + 40 * gale / 3), d = ph * life * gale * 1.6;
@@ -148,7 +164,7 @@ function updFire(t, gale) {
     EMB.add(o.x + WIND[0] * d * 1.4 + Math.sin(t * 1.3 + i) * 3, o.y + 2 + age * (20 + 40 * hash(i, 5)), o.z + WIND[1] * d * 1.4 + Math.cos(t * 1.1 + i * 2) * 3, 1.0 + hash(i, 8) * 1.2, 1, 0.55, 0.15, (1 - age) * (0.5 + 0.5 * Math.sin(t * 9 + i))); }
   FL.end(); SMK.end(); EMB.end();
   // đèn điểm theo cụm trại
-  PL.forEach((l, i) => { const c = [AN.C1, AN.C2, AN.C3, AN.C4, AN.C5, AN.C6][i]; let s = 0; for (const o of burnList) if (Math.abs(o.x - c[0]) < 70) s++; l.intensity = Math.min(1, s / 12) * (1100 + 150 * Math.sin(t * 7 + i * 3) + 40 * Math.sin(t * 13.7 + i)); });
+  PL.forEach((l, i) => { const c = [AN.C1, AN.C2, AN.C3, AN.C4, AN.C5, AN.C6][i]; let s = 0; for (const o of burnList) if (Math.abs(o.x - c[0]) < 70) s++; l.intensity = Math.min(1, s / 12) * (300 + 50 * Math.sin(t * 7 + i * 3) + 25 * Math.sin(t * 13.7 + i)); });
   return nb;
 }
 const arrowOrder = ARROWS.slice().sort((a, b) => a.t0 - b.t0);
@@ -208,5 +224,6 @@ function render(t) { const gale = 1 + 2.2 * sm(10, 16, t); camAt(t);
 $('play').onclick = () => { playing = !playing; $('play').textContent = playing ? '⏸' : '▶'; }; $('rst').onclick = () => { T = 0; };
 $('cam').onclick = () => { free = !free; controls.enabled = free; if (free) { controls.target.copy(camTgt); controls.update(); } $('cam').textContent = 'Camera: ' + (free ? 'tự do' : 'kịch bản'); $('cam').classList.toggle('on', free); };
 $('spd').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : speed === 4 ? 0.5 : 1; $('spd').textContent = '×' + speed; }; $('seek').oninput = e => { T = +e.target.value; };
-window.__setT = t => { T = t; render(T); }; window.__ready = true; window.__units = U.length; $('load').style.display = 'none';
+window.__setT = t => { T = t; render(T); }; window.__dbg = () => { const tn = flam.filter(o => o.struct && !o.cart && !o.side && o.x > 60 && o.x < 140 && Math.abs(o.z - 20) < 30); return { fl: FL.k, smk: SMK.k, emb: EMB.k, burn: burnList.length, tents: tn.slice(0, 4).map(o => [o.x | 0, o.z | 0, +o.ign.toFixed(1), +o.burn.toFixed(0), o.r, o.h]) }; };
+window.__ready = true; window.__units = U.length; $('load').style.display = 'none';
 let last = performance.now(); (function loop(now) { requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now; if (playing) { T += dt * speed; if (T > T_END) T = T_END; } render(T); })(last);

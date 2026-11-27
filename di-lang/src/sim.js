@@ -24,10 +24,15 @@ for (const c of CAMPS) { const [nm, [cx, cz], w, d, nt, nc] = c, placed = [];
   for (let k = 0; k < nc; k++) put(L.carts, { x: cx + rr(-w / 2, w / 2), z: cz + (k % 2 ? 1 : -1) * rr(d / 2 - 4, d / 2 + 6), rot: rr(0, 6.28), side: 0 });
   for (let k = 0; k < 1; k++) put(L.drums, { x: cx + rr(-8, 8), z: cz + rr(-8, 8), side: 0 });
   for (let k = 0; k < 4; k++) put(L.banners, { x: cx + (k < 2 ? -1 : 1) * w / 2, z: cz + (k % 2 ? 1 : -1) * d / 2, side: 0, ph: R() * 6 }); }
+// vùng quang (không có cây) để camera/hành động nhìn thấy được: lối kỵ binh Ngô, Mã An Sơn, đoạn hậu, gò Lục Tốn cuối phim
+const segDist = (x, z, [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return dist(x, z, ax + u * dx, az + u * dz); };
+const CLEAR = [[A.MAAN[0], A.MAAN[1], 75], [-280, 65, 65], [50, 90, 42]], LANE = [[140, 195], [60, 55], [-20, 40], [-150, 40]];
+const inClear = (x, z) => CLEAR.some(c => dist(x, z, c[0], c[1]) < c[2]) || LANE.some((p, i) => i < LANE.length - 1 && segDist(x, z, p, LANE[i + 1]) < 16);
 // trại phụ: 14 doanh trại nhỏ xen giữa các trại chính, nằm trong rừng (cùng tiến trình cháy theo vị trí)
-export const SUB = []; for (let k = 0; k < 14; k++) { const cx = 235 - k * 53 + rr(-8, 8), cz = 15 + (k % 2 ? 1 : -1) * rr(52, 78), w = rr(34, 46), d = rr(28, 38); SUB.push(['S' + k, [cx, cz], w, d]); const placed = [];
+export const SUB = []; for (let k = 0; k < 42; k++) { const col = k >> 1, side = k & 1 ? 1 : -1, near = (col % 2 === 0) === (side < 0), w = rr(34, 46), d = rr(28, 38); let cx = 245 - col * 36 + rr(-6, 6), cz = 15 + side * (near ? rr(62, 78) : rr(102, 125));
+  if (inClear(cx, cz) || dist(cx, cz, A.WU_LINE[0], A.WU_LINE[1]) < 30) continue; SUB.push(['S' + k, [cx, cz], w, d]); const placed = [];
   put(L.tents, { x: cx, z: cz, rot: 0, big: true, camp: 'S' + k, side: 0 });
-  for (let n = 0, tries = 0; n < 7 && tries < 300; tries++) { const x = cx + rr(-w / 2 + 3, w / 2 - 3), z = cz + rr(-d / 2 + 3, d / 2 - 3); if (dist(x, z, cx, cz) < 8 || placed.some(p => dist(x, z, p[0], p[1]) < 7)) continue; placed.push([x, z]); put(L.tents, { x, z, rot: rr(0, 6.28), camp: 'S' + k, side: 0 }); n++; }
+  for (let n = 0, tries = 0; n < 8 && tries < 300; tries++) { const x = cx + rr(-w / 2 + 3, w / 2 - 3), z = cz + rr(-d / 2 + 3, d / 2 - 3); if (dist(x, z, cx, cz) < 8 || placed.some(p => dist(x, z, p[0], p[1]) < 7)) continue; placed.push([x, z]); put(L.tents, { x, z, rot: rr(0, 6.28), camp: 'S' + k, side: 0 }); n++; }
   for (let n = 0; n < 2; n++) put(L.carts, { x: cx + rr(-w / 2, w / 2), z: cz + (n ? 1 : -1) * (d / 2 + 3), rot: rr(0, 6.28), side: 0 });
   for (let n = 0; n < 2; n++) put(L.banners, { x: cx + (n ? 1 : -1) * w / 2, z: cz - d / 2, side: 0, ph: R() * 6 }); }
 // Thục: 50 lều lính + 6 lều chỉ huy (đã có), 22 xe lương, 6 trống; thêm cờ tới 26, chiến xa 14 (chắn cửa trại)
@@ -40,10 +45,6 @@ for (const [x, z, n] of [[A.C1[0] + 38, A.C1[1], 3], [A.C5[0], A.C5[1] + 45, 4],
   for (let k = 0; k < 4; k++) put(L.drums, { x: cx + rr(-20, 20), z: cz + rr(-20, 20), side: 1 });
   for (let k = 0; k < 8; k++) put(L.chariots, { x: cx - 70 + rr(-5, 5), z: cz - 40 + k * 11, rot: -1.57, side: 1 });
   for (let k = 0; k < 16; k++) put(L.banners, { x: cx + rr(-60, 60), z: cz + rr(-50, 50), side: 1, ph: R() * 6 }); }
-// vùng quang (không có cây) để camera/hành động nhìn thấy được: lối kỵ binh Ngô, Mã An Sơn, đoạn hậu, gò Lục Tốn cuối phim
-const segDist = (x, z, [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return dist(x, z, ax + u * dx, az + u * dz); };
-const CLEAR = [[A.MAAN[0], A.MAAN[1], 75], [-280, 65, 65], [50, 90, 42]], LANE = [[140, 195], [60, 55], [-20, 40], [-150, 40]];
-const inClear = (x, z) => CLEAR.some(c => dist(x, z, c[0], c[1]) < c[2]) || LANE.some((p, i) => i < LANE.length - 1 && segDist(x, z, p, LANE[i + 1]) < 16);
 // rừng thông/du/tre quanh các trại (vật dẫn lửa)
 for (let k = 0, tries = 0; k < 1900 && tries < 20000; tries++) { const x = rr(-480, 280), z = rr(-150, 175); if (CAMPS.some(c => inRect(x, z, c, 2)) || SUB.some(c => inRect(x, z, c, 2)) || inClear(x, z)) continue; put(L.trees, { x, z, kind: R() < 0.22 ? 0 : 1, s: rr(0.8, 1.3), rot: rr(0, 6.28) }); k++; }
 for (let k = 0; k < 110; k++) put(L.trees, { x: rr(-480, 280), z: rr(-165, -100), kind: 2, s: rr(0.8, 1.3), rot: rr(0, 6.28) });
@@ -71,7 +72,7 @@ const camp = i => CAMPS[i];
 const cut = (u, t) => { u.tr = u.tr.filter(f => f[0] < t); const l = u.tr[u.tr.length - 1]; if (l) { u.x = l[1]; u.z = l[2]; } if (l && l[0] < t) u.tr.push([l[0] + 0.001, u.x, u.z, ST.IDLE]); u.t = t; return u; };
 const inCamp = (i, pad = 5) => { const [, [cx, cz], w, d] = camp(i); return [cx + rr(-w / 2 + pad, w / 2 - pad), cz + rr(-d / 2 + pad, d / 2 - pad)]; };
 // --- Thục tại các trại ---
-const SPEAR = [60, 60, 70, 60, 90, 40], BOW = [30, 25, 25, 20, 20, 0], CAV = [0, 0, 0, 20, 40, 0];
+const SPEAR = [90, 90, 105, 90, 135, 60], BOW = [45, 38, 38, 30, 30, 0], CAV = [0, 0, 0, 20, 40, 0];
 const DEATH = [0.3, 0.55, 0.5, 0.5, 0.55, 0.5];
 const rear = [];
 for (let c = 0; c < 6; c++) {
@@ -86,6 +87,10 @@ for (let c = 0; c < 6; c++) {
       if (R() < DEATH[c]) u.dead = tp + 2.5 + rr(0, 14); else if (c < 5) { u.move(A.EXIT[0] + rr(-10, 10), A.EXIT[1] + rr(-30, 30), 5.5, ST.RUN); u.dead = R() < 0.35 ? u.t + 4 : 1e9; } } };
   mk('spear', SPEAR[c]); mk('bow', BOW[c]); mk('cav', CAV[c]);
 }
+// trại phụ trong rừng: mỗi trại 14 giáo + 4 cung, báo động theo thời điểm lửa tới nơi
+for (const [nm, [cx, cz], w, d] of SUB) { const al = Math.max(37, fireT(cx, cz) - 2);
+  for (let n = 0; n < 18; n++) { const bow = n >= 14, u = new B(0, bow ? 'bow' : 'spear', cx + rr(-w / 2 + 4, w / 2 - 4), cz + rr(-d / 2 + 4, d / 2 - 4), -1); u.wander(al + rr(0, 3), [w / 2 - 3, d / 2 - 3], cx, cz); const tp = u.t; u.hold(tp);
+    u.move(Math.max(-560, cx - rr(40, 120)), 15 + rr(-45, 45), 5.5, ST.RUN); if (R() < 0.55) u.dead = tp + 2.5 + rr(0, 14); else { u.move(A.EXIT[0] + rr(-10, 10), A.EXIT[1] + rr(-30, 30), 5.5, ST.RUN); if (R() < 0.3) u.dead = u.t + 4; } } }
 // toán thăm dò của Ngô bị cung thủ C1 bắn lúc t=21
 for (const u of rear) { u.hold(u.t); u.move(A.REAR[0] + rr(-6, 6), A.REAR[1] + rr(-16, 16), 6, ST.RUN); }
 // --- Ngô ---

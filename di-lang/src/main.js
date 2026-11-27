@@ -126,7 +126,7 @@ for (const { items } of sets) for (const o of items) o.y = G(o.x, o.z);
 for (const o of flam) o.y = G(o.x, o.z);
 { const cs = new Set(L.carts), hs = new Set(L.chariots), ts = new Set(L.tents), os = new Set(L.ox), gs = new Set(L.granaries), ws = new Set(L.walls); for (const o of flam) { o.cart = cs.has(o); o.struct = o.kind === undefined; o.r = ws.has(o) ? (o.kind === 'gate' ? 4.4 : o.kind === 'tower' ? 2.6 : 1.8) : gs.has(o) ? 3.4 : o.big ? 4.2 : ts.has(o) ? 2.4 : cs.has(o) ? 1.9 : hs.has(o) ? 2.3 : os.has(o) ? 2 : 2; } }
 function oxPos(o, t) { const k = o.tr; let j = 0; while (j < k.length - 2 && k[j + 1][0] <= t) j++; const a = k[j], b = k[j + 1], u = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0])) : 0; o.x = lerp(a[1], b[1], u); o.z = lerp(a[2], b[2], u); o.y = G(o.x, o.z); o.mv = u > 0 && u < 1; { const dx = b[1] - a[1], dz = b[2] - a[2]; if (dx * dx + dz * dz > 0.01) o.yaw = Math.atan2(dx, dz); else if (o.yaw === undefined) o.yaw = 0; } }
-for (const a of ARROWS) { a.y0 = G(a.x0, a.z0); a.y1 = G(a.x1, a.z1); }
+for (const a of ARROWS) { a.y0 = G(a.x0, a.z0); a.y1 = G(a.x1, a.z1) + (a.yt || 0); }
 function updProps(t) {
   for (const { mesh, items, kind } of sets) { items.forEach((o, i) => { const y = o.y, s = o.s || 1; let col = WHITE, sy = s, sw = 0;
     if (kind === 'banner') { const wind = 0.05 + 0.1 * sm(10, 14, t); sw = Math.sin(t * 2.2 + o.ph) * wind; col = SIDEC[o.side]; }
@@ -301,7 +301,7 @@ function updFire(t, gale) {
       SMK.add(o.x + WIND[0] * d + (hash(seed, j + 60) - 0.5) * 3, o.y + y, o.z + WIND[1] * d + (hash(seed, j + 70) - 0.5) * 3, (6 + ph * 22) * (0.6 + 0.4 * I), 0.16, 0.14, 0.13, (1 - ph) * 0.5 * I); } }
   const nb = burnList.length; if (nb) for (let i = 0; i < 2400; i++) { const o = burnList[(i * 7919) % nb], age = (t * 0.3 + hash(i, 3)) % 1, life = 7, d = age * life * gale; if (!o) continue;
     EMB.add(o.x + WIND[0] * d * 1.4 + Math.sin(t * 1.3 + i) * 3, o.y + 2 + age * (20 + 40 * hash(i, 5)), o.z + WIND[1] * d * 1.4 + Math.cos(t * 1.1 + i * 2) * 3, 1.0 + hash(i, 8) * 1.2, 1, 0.55, 0.15, (1 - age) * (0.5 + 0.5 * Math.sin(t * 9 + i))); }
-  for (let i = 0; i < L.torches.length; i++) { const o = L.torches[i], fl = 0.75 + 0.25 * Math.sin(t * 13 + i * 2.3) + 0.12 * Math.sin(t * 29 + i); FL.add(o.x + Math.sin(t * 7 + i) * 0.06, G(o.x, o.z) + o.y + 2.85, o.z, 1.6 * fl + 0.6, 1, 0.66, 0.2, 0.95); FL.add(o.x, G(o.x, o.z) + o.y + 2.9, o.z, 6 * fl, 1, 0.45, 0.1, 0.16); }
+  for (let i = 0; i < L.torches.length; i++) { const o = L.torches[i], fl = (0.75 + 0.25 * Math.sin(t * 13 + i * 2.3) + 0.12 * Math.sin(t * 29 + i)) * (ENV ? sm(2.6 + (i % 7) * 0.06, 3.2 + (i % 7) * 0.06, t) : 1); if (fl < 0.02) continue; FL.add(o.x + Math.sin(t * 7 + i) * 0.06, G(o.x, o.z) + o.y + 2.85, o.z, 1.6 * fl + 0.6, 1, 0.66, 0.2, 0.95); FL.add(o.x, G(o.x, o.z) + o.y + 2.9, o.z, 6 * fl, 1, 0.45, 0.1, 0.16); }
   FL.end(); SMK.end(); EMB.end();
   // đèn điểm theo cụm trại
   PL.forEach((l, i) => { const c = [AN.C1, AN.C2, AN.C3, AN.C4, AN.C5, AN.C6][i]; let s = 0; for (const o of burnList) if (Math.abs(o.x - c[0]) < 70) s++; l.intensity = Math.min(1, s / 12) * (300 + 50 * Math.sin(t * 7 + i * 3) + 25 * Math.sin(t * 13.7 + i)); });

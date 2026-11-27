@@ -272,6 +272,10 @@ const FL = mkPts(34000, true), SMK = mkPts(16000, false), EMB = mkPts(7000, true
 const arrowLines = (() => { const g = new THREE.BufferGeometry(), n = 700, pos = new Float32Array(n * 6); g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xd8c8a0, transparent: true, opacity: 0.8 })); m.frustumCulled = false; scene.add(m); return { m, g, pos, n, k: 0 }; })();
 const burnList = [];
 function structFire(o, t, a, env, I, gale, seed) {
+  if (o.h === 4.5 && env > 0.05) { const hx = o.x - Math.sin(o.yaw) * 1.5, hz = o.z - Math.cos(o.yaw) * 1.5, hy = o.y + 1.6, pw = clamp(a / 2.2);
+    for (let j = 0; j < 18; j++) { const ph = (t * (1.6 + hash(seed, j)) + hash(seed + 3, j)) % 1, lat = (hash(seed, j + 20) - 0.5) * 3.2, lon = (hash(seed, j + 30) - 0.5) * 3.6, dx = -Math.sin(o.yaw) * 3.5 * ph, dz = -Math.cos(o.yaw) * 3.5 * ph;
+      FL.add(hx + Math.cos(o.yaw) * lat + Math.sin(o.yaw) * lon + dx, hy + 0.5 + ph * (3.6 + 2.2 * hash(seed, j + 40)) * pw, hz - Math.sin(o.yaw) * lat + Math.cos(o.yaw) * lon + dz, (3.6 + 3.4 * hash(seed, j + 50)) * (1 - ph * 0.6) * pw, 1, lerp(0.8, 0.2, ph), lerp(0.35, 0.03, ph), (1 - ph) * 0.9 * pw); }
+    FL.add(hx, hy + 1.2, hz, 9 * pw, 1, 0.5, 0.1, 0.35 * pw); }
   const R = o.r * 0.8, n = Math.round(Math.min(18, Math.max(8, 11 * R / 2.2))), boost = o.cart ? 1.35 : o.h === 4.5 ? 2.3 : 1, fl = 0.85 + 0.15 * Math.sin(t * 11 + seed);
   if (env > 0.05) {
     for (let j = 0; j < n; j++) { const ph = (t * (1.1 + 0.9 * hash(seed, j)) + hash(seed + 5, j)) % 1, ang = hash(seed, j + 20) * 6.283, rad = Math.sqrt(hash(seed, j + 21)) * R, H = o.h * (0.8 + 1.2 * hash(seed, j + 9)) * env * boost,
@@ -322,7 +326,7 @@ function sample(u, t) { const k = u.tr; let i = 0, lo = 0, hi = k.length - 2; if
   return { i, face: a[4], x: lerp(a[1], b[1], w), z: lerp(a[2], b[2], w), st: a[3], vx: d > 0 ? (b[1] - a[1]) / d : 0, vz: d > 0 ? (b[2] - a[2]) / d : 0, t0: a[0] }; }
 const SHU = $('cs'), WUE = $('cw');
 function updUnits(t) { for (const p of ALLP) p.begin(); const col = WHITE; let sa = 0, wa = 0;
-  for (const u of U) { const dead = t >= u.dead, s = sample(u, dead ? u.dead : t), P = u.hero ? HSETS[HMAP[u.hero]] : POOLS[u.side][u.type], hs = u.hero ? 1.18 : 1, off = hash01(u.id), y = G(s.x, s.z) + (u.elev ? u.elev * (dead ? 1 - Math.min(1, Math.max(0, (t - u.dead) / 0.9)) ** 2 : 1) : 0), sp = Math.hypot(s.vx, s.vz);
+  for (const u of U) { const dead = t >= u.dead, s = sample(u, dead ? u.dead : t), P = u.hero ? HSETS[HMAP[u.hero]] : POOLS[u.side][u.type], hs = u.hero ? 1.18 : 1, off = hash01(u.id), y = G(s.x, s.z) + (u.elev ? u.elev * (dead ? Math.max(0, 1 - Math.min(1, Math.max(0, (t - u.dead) / 1.15)) ** 2) : 1) : 0), sp = Math.hypot(s.vx, s.vz);
     if (!dead) u.side ? wa++ : sa++;
     let yaw; if (sp > 0.3) yaw = Math.atan2(s.vx, s.vz); else if (s.face !== undefined) yaw = s.face; else { const m = lastMoveYaw(u, s.i); yaw = m !== undefined ? m : u.face; }
     // quay thân mượt (yaw ghi nhớ theo hướng đi gần nhất)
@@ -332,7 +336,7 @@ function updUnits(t) { for (const p of ALLP) p.begin(); const col = WHITE; let s
     else if (st === ST.AIM) { pitch = 0; }
     let aimF = -1; if (u.type === 'bow' && !dead && u.vols && (st === ST.AIM || st === ST.ATK)) { for (const vt of u.vols) { const dt = t - vt; if (dt >= -1.8 && dt < 0.7) { aimF = dt < 0 ? Math.min(9, Math.floor((dt + 1.8) / 1.8 * 10)) : dt < 0.1 ? 10 : dt < 0.3 ? 11 : dt < 0.5 ? 12 : 13; break; } } if (aimF < 0) aimF = 0; anim = 'Aim'; }
     let mat;
-    if (dead) { const k = clamp((t - u.dead) / 0.7), kk = k * k * (3 - 2 * k); if (u.type === 'cav') mat = matr(s.x, y - 0.1 * kk, s.z, yaw, 1, 1, 0, kk * 1.45); else mat = matr(s.x, y + 0.12 * kk, s.z, yaw, 1, 1, -kk * 1.5 - 0.0, 0); anim = 'Idle'; }
+    if (dead) { const k = clamp((t - u.dead) / 0.7), kk = k * k * (3 - 2 * k); if (u.type === 'cav') mat = matr(s.x, y - 0.1 * kk, s.z, yaw, 1, 1, 0, kk * 1.45); else if (u.elev) { const a = clamp((t - u.dead) / 1.3), out = 4.2 * Math.min(1, a * 1.3); mat = matr(s.x + out, y, s.z - out * 0.15, yaw, 1, 1, -Math.min(1, a * 2.2) * 1.5, Math.sin(a * 2.6) * 0.5); } else mat = matr(s.x, y + 0.12 * kk, s.z, yaw, 1, 1, -kk * 1.5 - 0.0, 0); anim = 'Idle'; }
     else mat = matr(s.x, y + lift, s.z, yaw, hs, hs, pitch, roll);
     const oo = P[anim], atkSpd = anim === 'Atk' ? 1.1 : anim === 'RAtkI' ? 0.9 : 1, fr = aimF >= 0 ? aimF : dead ? 0 : (anim === 'Atk' || anim === 'RAtkI') ? Math.floor((((t * atkSpd + off) % 1) + 1) % 1 * oo.n) % oo.n : Math.floor((((t * rate / oo.dur + off) % 1) + 1) % 1 * oo.n) % oo.n;
     let c = col; if (dead) { const k = clamp((t - u.dead) / 6); _C.setRGB(1 - 0.55 * k, 1 - 0.55 * k, 1 - 0.55 * k); c = _C; } else { const bt = t - fireT(s.x, s.z); if (u.side === 0 && bt > 0 && bt < 6 && ST.RUN === st) { _C.setRGB(1, 0.75, 0.6); c = _C; } }
@@ -349,7 +353,7 @@ const CO = Q.has('cam') ? Q.get('cam').split(',').map(Number) : null;
 function camAt(t) { if (CO) { camPos.set(CO[0], CO[1], CO[2]); camTgt.set(CO[3], CO[4], CO[5]); return; } let i = 0; while (i < CAM.length - 2 && CAM[i + 1][0] <= t) i++; const a = CAM[i], b = CAM[Math.min(i + 1, CAM.length - 1)], u = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0])) : 0, e = u * u * (3 - 2 * u);
   camPos.set(...a[1]).lerp(_a.set(...b[1]), e); camTgt.set(...a[2]).lerp(_b.set(...b[2]), e);
   const sh = (sm(26.5, 28, t) * (1 - sm(37, 39, t)) * 0.2 + sm(53, 55, t) * (1 - sm(62, 64, t)) * 0.3 + sm(85, 87, t) * (1 - sm(95, 96, t)) * 0.35) * (CAPM ? 0.6 : 1) + (IMPACT !== null && t > IMPACT && t < IMPACT + 1.8 ? 0.9 * Math.exp(-(t - IMPACT) * 2.6) : 0);
-  { const hh = ENV ? 0.09 : 0; camPos.x += hh * Math.sin(t * 9.1) ; camPos.y += hh * Math.sin(t * 7.3 + 1) * 0.6; camPos.z += hh * Math.cos(t * 8.2); } camPos.x += sh * (Math.sin(t * 31) + Math.sin(t * 17.3)) * 0.5; camPos.y += sh * Math.sin(t * 23.7) * 0.5; camPos.z += sh * Math.cos(t * 27) * 0.5; camPos.y = Math.max(camPos.y, G(camPos.x, camPos.z) + 1.8); }
+  { const hh = ENV ? (camPos.y < 2.2 ? 0.16 : 0.07) : 0; camPos.x += hh * Math.sin(t * 9.1) ; camPos.y += hh * Math.sin(t * 7.3 + 1) * 0.6; camPos.z += hh * Math.cos(t * 8.2); } camPos.x += sh * (Math.sin(t * 31) + Math.sin(t * 17.3)) * 0.5; camPos.y += sh * Math.sin(t * 23.7) * 0.5; camPos.z += sh * Math.cos(t * 27) * 0.5; camPos.y = Math.max(camPos.y, G(camPos.x, camPos.z) + 1.8); }
 const capEl = $('cap'), titleEl = $('title'), fadeEl = $('fade'), TL = ['TRẬN DI LĂNG', 'Hào Đình · Năm 222 — Lục Tốn hỏa công liên doanh của Lưu Bị'];
 function updEnv(t, nb) { const k = ENV ? lerp(ENV.k0, ENV.k1, clamp(t / T_END)) : sm(34, 80, t), glow = clamp(nb / 90) , gale = ENV ? 3.2 : 1 + 2.2 * sm(10, 16, t);
   skyU.top.value.copy(tint(0x6a7fa0, 0x120b0a, k)); skyU.hor.value.copy(tint(0xc97a4b, 0x351810, k)).lerp(new THREE.Color(0xff5a10), glow * 0.45); scene.fog.color.copy(skyU.hor.value).multiplyScalar(0.95); scene.fog.density = lerp(0.0008, 0.0024, k) + glow * 0.0004;

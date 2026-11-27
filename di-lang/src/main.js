@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import TOWER_FLAT from './tower_faces.json';
 import * as SU from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import A from './assets.gen.js';
@@ -75,16 +76,16 @@ function propGeo(key, size, by = 'w') { const o = SU.clone(LIB[key].scene); cons
 function cbox(parts, w, h, d, pos, col, rot = [0, 0, 0]) { const g = new THREE.BoxGeometry(w, h, d); g.deleteAttribute('uv'); if (rot[0] || rot[1] || rot[2]) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot))); g.translate(...pos); const c = new THREE.Color(col), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); parts.push(g.index ? g.toNonIndexed() : g); }
 function ccone(parts, r, h, pos, col, seg = 4, ry = PI / 4) { const g = new THREE.ConeGeometry(r, h, seg); g.rotateY(ry); g.deleteAttribute('uv'); g.translate(...pos); const c = new THREE.Color(col), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); parts.push(g.index ? g.toNonIndexed() : g); }
 const WOOD = [0x6a4a2c, 0x7a5834, 0x5c3f25, 0x86643b];
-function makeTowerGeo() { const p = [], H = 11, PL = 9.0;
-  for (const [x, z] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) cbox(p, 0.55, H, 0.55, [x, H / 2, z], WOOD[0]);
-  for (const y of [2.6, 5.6, 8.6]) { cbox(p, 4.6, 0.26, 0.26, [0, y, -2], WOOD[2]); cbox(p, 4.6, 0.26, 0.26, [0, y, 2], WOOD[2]); cbox(p, 0.26, 0.26, 4.6, [-2, y, 0], WOOD[2]); cbox(p, 0.26, 0.26, 4.6, [2, y, 0], WOOD[2]); }
-  for (const [y0, y1] of [[0, 2.6], [2.6, 5.6], [5.6, 8.6]]) { const L = Math.hypot(4, y1 - y0), a = Math.atan2(y1 - y0, 4), ym = (y0 + y1) / 2;
-    cbox(p, L, 0.2, 0.2, [0, ym, -2.02], WOOD[1], [0, 0, a]); cbox(p, L, 0.2, 0.2, [0, ym, 2.02], WOOD[1], [0, 0, -a]); cbox(p, 0.2, 0.2, L, [-2.02, ym, 0], WOOD[1], [-a, 0, 0]); cbox(p, 0.2, 0.2, L, [2.02, ym, 0], WOOD[1], [a, 0, 0]); }
-  cbox(p, 5.2, 0.3, 5.2, [0, PL + 0.15, 0], WOOD[3]);
-  for (const [x, z, w, d] of [[0, -2.5, 5.2, 0.14], [0, 2.5, 5.2, 0.14], [-2.5, 0, 0.14, 5.2], [2.5, 0, 0.14, 5.2]]) { cbox(p, w, 0.14, d, [x, PL + 0.75, z], WOOD[2]); cbox(p, w, 0.14, d, [x, PL + 1.2, z], WOOD[2]); }
-  for (const [x, z] of [[-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5], [2.5, 2.5]]) { cbox(p, 0.26, 3.2, 0.26, [x, PL + 1.75, z], WOOD[0]); }
-  ccone(p, 4.3, 1.9, [0, PL + 3.35 + 0.95, 0], 0x5a2a1c); cbox(p, 5.4, 0.18, 5.4, [0, PL + 3.35, 0], WOOD[2]);
-  return mergeGeometries(p); }
+function makeTowerGeo() { // mô hình tháp canh gỗ (DXF 3DFACE, trục z lên) phóng 1.5x; sàn ban công ở z=6.45 -> 9.7m; thêm mái ngói đỏ
+  const SC = 1.5, pos = [], col = [], c = new THREE.Color(), n = TOWER_FLAT.length / 12;
+  for (let f = 0; f < n; f++) { const P = []; for (let k = 0; k < 4; k++) { const o = f * 12 + k * 3; P.push([TOWER_FLAT[o] * SC, TOWER_FLAT[o + 2] * SC, -TOWER_FLAT[o + 1] * SC]); }
+    const zc = (P[0][1] + P[1][1] + P[2][1] + P[3][1]) / 4, big = Math.abs(P[0][1] - P[2][1]) < 0.05 && zc > 12;
+    const h = hash(f, 5), base = big ? 0x6a2a1c : [0x7a5834, 0x6a4a2c, 0x8a6840, 0x5c3f25][Math.floor(h * 4)]; c.set(base).offsetHSL(0, 0, (hash(f, 9) - 0.5) * 0.06);
+    const tri = (a, b, d) => { for (const q of [a, b, d]) { pos.push(...q); col.push(c.r, c.g, c.b); } };
+    tri(P[0], P[1], P[2]); if (P[3][0] !== P[2][0] || P[3][1] !== P[2][1] || P[3][2] !== P[2][2]) tri(P[0], P[2], P[3]); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+  const roof = []; ccone(roof, 4.5, 2.0, [0, 8.3 * SC + 1.0, 0], 0x7a2c1c, 4, PI / 4); cbox(roof, 6.6, 0.16, 6.6, [0, 8.3 * SC + 0.05, 0], 0x4a2418);
+  return mergeGeometries([g.index ? g.toNonIndexed() : g, ...roof.map(x => x.index ? x.toNonIndexed() : x)]); }
 function makeGateGeo() { const p = []; // rộng 10 (cột ở x=±4.6), cao ~11, độ dày z=1
   for (const x of [-4.6, 4.6]) { cbox(p, 0.95, 9.4, 0.95, [x, 4.7, 0], WOOD[0]); cbox(p, 1.25, 0.45, 1.25, [x, 0.22, 0], 0x5a5750); cbox(p, 1.2, 0.3, 1.2, [x, 9.55, 0], WOOD[2]); }
   cbox(p, 10.8, 0.85, 1.0, [0, 9.0, 0], WOOD[2]); cbox(p, 11.6, 0.5, 1.2, [0, 9.95, 0], WOOD[3]);
@@ -120,11 +121,11 @@ reg(P.tent, L.tents.filter(o => !o.big), 'tent'); reg(P.ctent, L.tents.filter(o 
 for (let k = 0; k < 3; k++) reg(P.tree[k], L.trees.filter(o => o.kind === k), 'tree'); reg(P.peak, L.peaks, 'static');
 const torchMesh = mkInst(P.torch, Math.max(1, L.torches.length)), stuckMesh = mkInst(ARROW_GEO, Math.max(1, L.stuck.length)), doorMesh = mkInst(P.door, 2), wuchMesh = mkInst(P.chariot, Math.max(1, L.wuch.length)), boatMesh = mkInst(P.barge, L.boats.length), oxMesh = mkInst(propGeo('oxcart', 6.5), L.ox.length), hayMesh = mkInst(P.hay, L.ox.length);
 for (const o of L.ox) o.y = 0;
-for (const o of L.granaries) { o.h = 6; } for (const o of L.walls) o.h = o.kind === 'gate' ? 9 : o.kind === 'tower' ? 11 : 3;
+for (const o of L.granaries) { o.h = 6; } for (const o of L.walls) o.h = o.kind === 'gate' ? 9 : o.kind === 'tower' ? 12.5 : 3;
 const flam = [...L.tents, ...L.carts, ...L.chariots, ...L.trees, ...L.ox, ...L.granaries, ...L.walls].filter(o => o.ign < 200); for (const o of flam) if (o.h === undefined) o.h = o.big ? 5 : o.kind !== undefined ? [11, 9, 8][o.kind] * o.s : o.big ? 9 : o.rot !== undefined && L.chariots.includes(o) ? 3 : L.carts.includes(o) ? 2.4 : 3.2;
 for (const { items } of sets) for (const o of items) o.y = G(o.x, o.z);
 for (const o of flam) o.y = G(o.x, o.z);
-{ const cs = new Set(L.carts), hs = new Set(L.chariots), ts = new Set(L.tents), os = new Set(L.ox), gs = new Set(L.granaries), ws = new Set(L.walls); for (const o of flam) { o.cart = cs.has(o); o.struct = o.kind === undefined; o.r = ws.has(o) ? (o.kind === 'gate' ? 4.4 : o.kind === 'tower' ? 2.6 : 1.8) : gs.has(o) ? 3.4 : o.big ? 4.2 : ts.has(o) ? 2.4 : cs.has(o) ? 1.9 : hs.has(o) ? 2.3 : os.has(o) ? 2 : 2; } }
+{ const cs = new Set(L.carts), hs = new Set(L.chariots), ts = new Set(L.tents), os = new Set(L.ox), gs = new Set(L.granaries), ws = new Set(L.walls); for (const o of flam) { o.cart = cs.has(o); o.struct = o.kind === undefined; o.r = ws.has(o) ? (o.kind === 'gate' ? 4.4 : o.kind === 'tower' ? 3.4 : 1.8) : gs.has(o) ? 3.4 : o.big ? 4.2 : ts.has(o) ? 2.4 : cs.has(o) ? 1.9 : hs.has(o) ? 2.3 : os.has(o) ? 2 : 2; } }
 function oxPos(o, t) { const k = o.tr; let j = 0; while (j < k.length - 2 && k[j + 1][0] <= t) j++; const a = k[j], b = k[j + 1], u = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0])) : 0; o.x = lerp(a[1], b[1], u); o.z = lerp(a[2], b[2], u); o.y = G(o.x, o.z); o.mv = u > 0 && u < 1; { const dx = b[1] - a[1], dz = b[2] - a[2]; if (dx * dx + dz * dz > 0.01) o.yaw = Math.atan2(dx, dz); else if (o.yaw === undefined) o.yaw = 0; } }
 for (const a of ARROWS) { a.y0 = G(a.x0, a.z0); a.y1 = G(a.x1, a.z1) + (a.yt || 0); }
 function updProps(t) {

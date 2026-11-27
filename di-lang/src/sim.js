@@ -40,7 +40,7 @@ for (const [x, z] of [[180, -5], [180, 9], [194, -9], [172, 27]]) put(L.granarie
   put(L.walls, { x: x1, z: 15, rot: Math.PI / 2, kind: 'gate', s: 1 }); }
 L.torches = []; L.stuck = [];
 { const pal = L.walls.filter(o => o.kind === 'pal'); pal.forEach((o, i) => { if (i % 2 === 0) L.torches.push({ x: o.x + o.out[0] * 1.7, z: o.z + o.out[1] * 1.7, y: 0 }); });
-  for (const o of L.walls) if (o.kind === 'tower') { for (const [dx, dz] of [[-2.5, -2.5], [2.5, 2.5]]) L.torches.push({ x: o.x + dx, z: o.z + dz, y: 9.3 }); L.torches.push({ x: o.x + 3.2, z: o.z, y: 0 }); }
+  for (const o of L.walls) if (o.kind === 'tower') { for (const [dx, dz] of [[-2.75, -2.75], [2.75, 2.75]]) L.torches.push({ x: o.x + dx, z: o.z + dz, y: 9.75 }); L.torches.push({ x: o.x + 3.6, z: o.z, y: 0 }); }
   for (const dz of [-6.5, 6.5]) L.torches.push({ x: 266, z: 15 + dz, y: 0 });
   for (let k = 0; k < 64; k++) { const o = pal[ri(0, pal.length - 1)], tx = o.out[0] === 0 ? 1 : 0, tz = o.out[1] === 0 ? 1 : 0, a = rr(-2.2, 2.2);
     L.stuck.push({ x: o.x + o.out[0] * 0.55 + tx * a, z: o.z + o.out[1] * 0.55 + tz * a, y: 0.9 + rr(0, 1.9), yaw: Math.atan2(-o.out[0], -o.out[1]) + rr(-0.25, 0.25), pitch: rr(0.2, 0.7), t0: 6.5 + rr(0, 14) }); } }
@@ -173,10 +173,10 @@ function buildP2() {
   // --- trại phụ lân cận: quân đứng/đi lại (chưa bị đánh) ---
   for (const [nm, [sx, sz], w, d] of SUB) { if (sx < 110 || sx > 330) continue; for (let n = 0; n < 14; n++) { const u = new B(0, 'spear', sx + rr(-w / 2 + 4, w / 2 - 4), sz + rr(-d / 2 + 4, d / 2 - 4), -1); u.wander(T_END, [w / 2 - 3, d / 2 - 3], sx, sz); } }
   // --- lính canh: 2 lính trên mỗi tháp (sàn cao 9.15m), 6 lính canh cổng; tên lửa bắn chết, ngã khỏi tháp ---
-  for (const o of L.walls) if (o.kind === 'tower') for (let k = 0; k < 2; k++) { const u = new B(0, 'bow', o.x + (k ? 0.9 : -0.9), o.z + (k ? -0.6 : 0.6), 0); u.elev = 9.15; u.hold(T_END, ST.IDLE, o.x > 235 ? EW : 0);
+  for (const o of L.walls) if (o.kind === 'tower') for (let k = 0; k < 2; k++) { const u = new B(0, 'bow', o.x + (k ? 0 : 2.2), o.z + (k ? 2.2 : 0), 0); u.elev = 9.75; u.hold(T_END, ST.IDLE, o.x > 235 ? EW : 0);
     if (o.x > 235) u.dead = (o.z === 5 ? 8.2 + k * 0.6 : 8.4 + rr(0, 2.2)); else u.dead = 99; }
-  ARROWS.push({ t0: 6.8, dur: 1.4, x0: 291.4, z0: -7.5, x1: 260, z1: 4.6, yt: 9.9, h: 12, fire: true }, { t0: 7.4, dur: 1.4, x0: 291.4, z0: -9.2, x1: 260, z1: 5.4, yt: 9.9, h: 12, fire: true });
-  L.stuck.push({ x: 260.8, z: 4.6, y: 9.9, yaw: -Math.PI / 2, pitch: 0.25, t0: 8.2 }, { x: 260.8, z: 5.4, y: 10.0, yaw: -Math.PI / 2 + 0.1, pitch: 0.2, t0: 8.8 });
+  ARROWS.push({ t0: 6.8, dur: 1.4, x0: 291.4, z0: -7.5, x1: 262.2, z1: 5.0, yt: 10.9, h: 12, fire: true }, { t0: 7.4, dur: 1.4, x0: 291.4, z0: -9.2, x1: 262.2, z1: 5.4, yt: 10.9, h: 12, fire: true });
+  L.stuck.push({ x: 262.9, z: 4.6, y: 10.8, yaw: -Math.PI / 2, pitch: 0.25, t0: 8.2 }, { x: 262.9, z: 5.4, y: 10.9, yaw: -Math.PI / 2 + 0.1, pitch: 0.2, t0: 8.8 });
   for (let k = 0; k < 6; k++) { const side = k < 3 ? -1 : 1, u = new B(0, 'spear', 255 + rr(-1, 1), 15 + side * (3.2 + (k % 3) * 1.7), 0); u.hold(T_END, ST.IDLE, EW); u.dead = k % 3 === 0 ? 10.3 + rr(0, 0.8) : IMPACT + rr(0.1, 0.9); }
   // --- trống trận Ngô: 2 trống, mỗi trống 2 người đánh hai bên ---
   for (const d of L.drums) if (d.side === 1 && d.x < 340) { const a = new B(1, 'drum', d.x - 1.15, d.z, -1), b = new B(1, 'drum', d.x + 1.15, d.z, -1); a.hold(T_END, ST.ATK, EW); b.hold(T_END, ST.ATK, -EW); }
@@ -240,8 +240,8 @@ if (PART === '2') {
     [0, [310, 0.7, -14], [286, 1.4, -6]], [3.2, [298, 0.8, -11], [275, 1.6, 4]],
     [3.21, [289.2, 1.45, -13.5], [292.2, 1.6, -12]], [4.8, [289.8, 1.5, -11.5], [292.2, 1.6, -12]],
     [4.81, [304, 3.2, -24], [220, 6.5, 14]], [7.8, [298, 3.8, -18], [220, 6.5, 14]],
-    [7.81, [270, 10.6, -2.8], [260, 10.7, 5]], [8.6, [268.5, 10.6, -1.8], [260, 10.7, 5]],
-    [8.61, [276, 5.2, 12], [263, 6.2, 5]], [9.8, [274, 4.6, 11], [263, 4.6, 5]],
+    [7.81, [276, 11.4, -4.5], [262, 10.9, 5]], [8.6, [274.5, 11.4, -3.2], [262, 10.9, 5]],
+    [8.61, [280, 5.5, 13], [264, 7.0, 5]], [9.8, [278, 4.8, 12], [264, 4.8, 5]],
     [9.81, [278, 0.6, -18], [256, 2.2, 6]], [11.2, [273, 0.7, -14], [256, 2.2, 6]],
     [11.21, [288, 1.1, 10.5], [296, 1.8, 15]], [12.6, [274, 1.0, 11.5], [284, 1.8, 15]],
     [12.61, [250, 1.3, 21.5], [259, 2.5, 14.5]], [16.0, [252, 1.6, 20.5], [259, 2.5, 14.5]],

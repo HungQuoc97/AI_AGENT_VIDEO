@@ -34,6 +34,7 @@ Object.assign(sun.shadow.camera, { left: -130, right: 130, top: 130, bottom: -13
 const moon = new THREE.DirectionalLight(0x8fa4d8, 0); moon.position.set(300, 260, -200); scene.add(moon);
 const PL = [AN.C1, AN.C2, AN.C3, AN.C4, AN.C5, AN.C6].map(p => { const l = new THREE.PointLight(0xff6a00, 0, 240, 1.5); l.position.set(p[0], 14, p[1]); scene.add(l); return l; });
 
+const hillGlow = new THREE.PointLight(0xff7a3a, 0, 300, 1.3); hillGlow.position.set(AN.MAAN[0] + 60, 50, AN.MAAN[1] - 50); scene.add(hillGlow);
 // ---------- mô hình ----------
 const LIB = {}, loader = new GLTFLoader(), b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
 { let n = 0; const tot = Object.keys(A).length; await Promise.all(Object.entries(A).map(([k, s]) => new Promise(r => loader.parse(b64(s), '', g => { LIB[k] = g; say(`mô hình ${++n}/${tot}`); r(); })))); }
@@ -63,7 +64,7 @@ const G = (x, z) => { let h = 1.1 * vn(x * 0.012 + 3, z * 0.012); const r = Math
   h += 42 * Math.exp(-(((x - MA[0]) ** 2 + (z - MA[1]) ** 2) / 60 ** 2)) + 6 * Math.exp(-(((x - HILL[0]) ** 2 + (z - HILL[1]) ** 2) / 22 ** 2)); return h; };
 const ground = (() => { const g = new THREE.PlaneGeometry(1500, 1000, 300, 200); g.rotateX(-PI / 2); const p = g.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), h = G(x, z); p.setY(i, h); const n = vn(x * 0.09, z * 0.09), hill = sm(8, 30, h);
-    c.set(0x8d7b4c).lerp(new THREE.Color(0x6b6c3c), sm(0.2, 0.8, vn(x * 0.02, z * 0.02)) * 0.6).lerp(new THREE.Color(0x5b5a44), hill).lerp(new THREE.Color(0x5a4c34), 1 - sm(-3, 0.5, h)).offsetHSL(0, 0, (n - 0.5) * 0.08); col.set([c.r, c.g, c.b], i * 3); }
+    c.set(0x8d7b4c).lerp(new THREE.Color(0x6b6c3c), sm(0.2, 0.8, vn(x * 0.02, z * 0.02)) * 0.6).lerp(new THREE.Color(0x7d7446), hill).lerp(new THREE.Color(0x5a4c34), 1 - sm(-3, 0.5, h)).offsetHSL(0, 0, (n - 0.5) * 0.08); col.set([c.r, c.g, c.b], i * 3); }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })); m.receiveShadow = true; scene.add(m); return m; })();
 const water = new THREE.Mesh(new THREE.PlaneGeometry(1500, 150).rotateX(-PI / 2), new THREE.MeshStandardMaterial({ color: 0x4f7482, roughness: 0.3, metalness: 0.2, emissive: 0x000000 })); water.position.set(0, -1.3, -225); scene.add(water);
 
@@ -110,14 +111,17 @@ function updProps(t) {
 // ---------- nướng hoạt ảnh quân ----------
 const RED = new THREE.Color(1.25, 0.5, 0.42), BLUE = new THREE.Color(0.5, 0.72, 1.3), SIDE_TINT = [RED, BLUE];
 const FR = { Idle: 4, Walk: 12, Run: 12 }, HORSE_S = (() => { const b = new THREE.Box3().setFromObject(LIB.horse.scene), s = b.getSize(V3()); return 2.6 / Math.max(s.x, s.z) * 0.85; })();
-const SEAT = +(Q.get('seat') || 1.05);
+const SEAT = +(Q.get('seat') || 0.9), SEATZ = +(Q.get('seatz') || -0.1);
 function bakeSoldier(key, tn) { const u = { root: new THREE.Group() }; u.obj = SU.clone(LIB[key].scene); u.root.add(u.obj); scene.add(u.root); u.mx = new THREE.AnimationMixer(u.obj); const out = {};
   if (key === 'crossbow') { for (const n of ['attach-righthand', 'garment-quiver']) { const o = u.obj.getObjectByName(n); if (o) o.visible = false; } const bw = new THREE.Group(), bi = SU.clone(LIB.bow.scene); bw.add(bi); bonesOf(u.obj).Spine2.add(bw); bw.position.set(...BOW_BACK.p); bw.rotation.set(...BOW_BACK.r); bw.scale.setScalar(0.92); bi.position.copy(bowC).negate(); }
   for (const k in FR) { const c = clipOf(key, k), geos = []; for (let f = 0; f < FR[k]; f++) { poseAt(u.mx, c, c.duration * f / FR[k]); u.root.updateMatrixWorld(true); geos.push(bakeGeo([u.root], tn)); } out[k] = { geos, dur: c.duration }; }
   scene.remove(u.root); return out; }
-function bakeCav(tn) { const h = { root: new THREE.Group() }; h.obj = SU.clone(LIB.horse.scene); h.obj.scale.setScalar(HORSE_S); h.root.add(h.obj); h.mx = new THREE.AnimationMixer(h.obj);
-  const r = { root: new THREE.Group() }; r.obj = SU.clone(LIB.spear.scene); r.obj.position.set(0, SEAT, -0.08); r.root.add(r.obj); h.root.add(r.root); scene.add(h.root); r.mx = new THREE.AnimationMixer(r.obj); poseAt(r.mx, clipOf('spear', 'Idle'), 0.3); const out = {};
-  for (const k in FR) { const c = clipOf('horse', k), geos = []; for (let f = 0; f < FR[k]; f++) { poseAt(h.mx, c, c.duration * f / FR[k]); h.root.updateMatrixWorld(true); geos.push(bakeGeo([h.root], tn)); } out[k] = { geos, dur: c.duration }; }
+function bakeCav(tn) { const h = { root: new THREE.Group() }; h.obj = SU.clone(LIB.horse.scene); h.obj.scale.setScalar(HORSE_S / 0.85); h.root.add(h.obj); h.mx = new THREE.AnimationMixer(h.obj);
+  const r = { root: new THREE.Group() }; r.obj = SU.clone(LIB.spear.scene); r.obj.position.set(0, SEAT, SEATZ); r.obj.scale.setScalar(0.92); r.root.add(r.obj); h.root.add(r.root); scene.add(h.root); r.mx = new THREE.AnimationMixer(r.obj); const rIdle = clipOf('spear', 'Idle'), rb = bonesOf(r.obj), out = {};
+  r.obj.updateMatrixWorld(true); poseAt(r.mx, rIdle, 0.2); h.root.updateMatrixWorld(true);
+  const wpR = n => rb[n].getWorldPosition(V3()), legLen = {}; for (const sd of ['Left', 'Right']) legLen[sd] = [wpR(sd + 'UpLeg').distanceTo(wpR(sd + 'Leg')), wpR(sd + 'Leg').distanceTo(wpR(sd + 'Foot'))];
+  const riderLegs = () => { r.obj.updateMatrixWorld(true); const H = r.obj.worldToLocal(rb.Hips.getWorldPosition(V3())); for (const [sd, sx] of [['Left', 1], ['Right', -1]]) { const T = r.obj.localToWorld(H.clone().add(V3(sx * 0.5, -0.72, 0.1))); ikArm(rb[sd + 'UpLeg'], rb[sd + 'Leg'], rb[sd + 'Foot'], T, V3(sx * 0.35, 0.1, 1), legLen[sd][0], legLen[sd][1]); } };
+  for (const k in FR) { const c = clipOf('horse', k), geos = []; for (let f = 0; f < FR[k]; f++) { poseAt(h.mx, c, c.duration * f / FR[k]); poseAt(r.mx, rIdle, 0.2); h.root.updateMatrixWorld(true); riderLegs(); h.root.updateMatrixWorld(true); geos.push(bakeGeo([h.root], tn)); } out[k] = { geos, dur: c.duration }; }
   scene.remove(h.root); return out; }
 
 // ---------- cung thủ: cung thật, kéo dây, lắp tên lửa, thả (IK hai tay) ----------
@@ -164,7 +168,7 @@ function bakeAim(tn) {
   scene.remove(u.root, bowG, s1, s2, arr); return { geos, tips };
 }
 
-function bakeHorseOnly() { const h = { root: new THREE.Group() }; h.obj = SU.clone(LIB.horse.scene); h.obj.scale.setScalar(HORSE_S); h.root.add(h.obj); scene.add(h.root); h.mx = new THREE.AnimationMixer(h.obj); const out = {};
+function bakeHorseOnly() { const h = { root: new THREE.Group() }; h.obj = SU.clone(LIB.horse.scene); h.obj.scale.setScalar(HORSE_S / 0.85); h.root.add(h.obj); scene.add(h.root); h.mx = new THREE.AnimationMixer(h.obj); const out = {};
   for (const k of ['Idle', 'Run']) { const c = clipOf('horse', k), geos = []; for (let f = 0; f < FR[k]; f++) { poseAt(h.mx, c, c.duration * f / FR[k]); h.root.updateMatrixWorld(true); geos.push(bakeGeo([h.root], null)); } out[k] = { pool: new Pool(geos, L.ox.length * 2 + 2), dur: c.duration, n: geos.length }; }
   scene.remove(h.root); return out; }
 say('nướng tư thế…'); await new Promise(r => setTimeout(r, 30));
@@ -258,7 +262,7 @@ function camAt(t) { if (CO) { camPos.set(CO[0], CO[1], CO[2]); camTgt.set(CO[3],
 const capEl = $('cap'), titleEl = $('title'), fadeEl = $('fade'), TL = ['TRẬN DI LĂNG', 'Hào Đình · Năm 222 — Lục Tốn hỏa công liên doanh của Lưu Bị'];
 function updEnv(t, nb) { const k = sm(34, 80, t), glow = clamp(nb / 90) , gale = 1 + 2.2 * sm(10, 16, t);
   skyU.top.value.copy(tint(0x6a7fa0, 0x120b0a, k)); skyU.hor.value.copy(tint(0xc97a4b, 0x351810, k)).lerp(new THREE.Color(0xff5a10), glow * 0.45); scene.fog.color.copy(skyU.hor.value).multiplyScalar(0.95); scene.fog.density = lerp(0.0008, 0.0024, k) + glow * 0.0004;
-  hemi.color.copy(tint(0xe2c6a0, 0x8a5a55, k)); hemi.groundColor.copy(tint(0x7a6a4a, 0x7a4a34, k)); hemi.intensity = lerp(1.6, 1.7, k); moon.intensity = 1.1 * k; sun.color.copy(tint(0xffae66, 0xc0643c, k)); sun.intensity = lerp(3.0, 1.1, k);
+  hemi.color.copy(tint(0xe2c6a0, 0x8a5a55, k)); hemi.groundColor.copy(tint(0x7a6a4a, 0x7a4a34, k)); hemi.intensity = lerp(1.6, 1.7, k); moon.intensity = 1.1 * k; hillGlow.intensity = 900 * sm(58, 80, t); sun.color.copy(tint(0xffae66, 0xc0643c, k)); sun.intensity = lerp(3.0, 1.1, k);
   water.material.emissive.setRGB(0.22 * glow, 0.07 * glow, 0.01 * glow); renderer.toneMappingExposure = lerp(1.1, 1.0, k);
   const f = clamp((t - 109.4) / 0.6); fadeEl.style.opacity = t < 0.4 ? 1 - t / 0.4 : f;
   const cp = CAPS.find(c => t >= c[0] && t < c[1]); capEl.style.opacity = cp ? 1 : 0; if (cp) { const h = (cp[2] ? `<b>${cp[2]}</b>` : '') + cp[3]; if (capEl._h !== h) { capEl.innerHTML = h; capEl._h = h; } }

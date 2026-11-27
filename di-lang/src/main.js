@@ -30,6 +30,7 @@ scene.add(new THREE.Mesh(new THREE.SphereGeometry(2600, 24, 16), new THREE.Shade
 const hemi = new THREE.HemisphereLight(0xe2c6a0, 0x7a6a4a, 1.6); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffae66, 3.0); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -130, right: 130, top: 130, bottom: -130, near: 10, far: 700 }); sun.shadow.bias = -0.0005; scene.add(sun, sun.target);
+const moon = new THREE.DirectionalLight(0x8fa4d8, 0); moon.position.set(300, 260, -200); scene.add(moon);
 const PL = [AN.C1, AN.C2, AN.C3, AN.C4, AN.C5, AN.C6].map(p => { const l = new THREE.PointLight(0xff6a00, 0, 240, 1.5); l.position.set(p[0], 14, p[1]); scene.add(l); return l; });
 
 // ---------- mô hình ----------
@@ -71,7 +72,7 @@ const P = {
   tent: propGeo('tent', 5.5), ctent: propGeo('ctent', 10), cart: propGeo('cart', 4.2), chariot: propGeo('chariot', 5.6), drum: propGeo('drum', 2.6, 'h'), banner: propGeo('banner', 8, 'h'),
   tree: [propGeo('tree1', 11, 'h'), propGeo('tree2', 9, 'h'), propGeo('bamboo', 8, 'h')], peak: propGeo('peak', 80, 'h'), barge: propGeo('barge', 17) };
 const mkInst = (geo, n) => { const m = new THREE.InstancedMesh(geo, baseMat, Math.max(1, n)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, WHITE); scene.add(m); return m; };
-const _M = new THREE.Matrix4(), _Q = new THREE.Quaternion(), _E = new THREE.Euler(), _P = V3(), _S = V3(), _C = new THREE.Color(), CHAR = new THREE.Color(0.07, 0.055, 0.045);
+const _M = new THREE.Matrix4(), _Q = new THREE.Quaternion(), _E = new THREE.Euler(), _P = V3(), _S = V3(), _C = new THREE.Color(), CHAR = new THREE.Color(0.14, 0.11, 0.095);
 const matr = (x, y, z, yaw, s = 1, sy = s, rx = 0, rz = 0) => { _E.set(rx, yaw, rz, 'YXZ'); _Q.setFromEuler(_E); _P.set(x, y, z); _S.set(s, sy, s); return _M.compose(_P, _Q, _S); };
 const SIDEC = [new THREE.Color(1, 1, 1), new THREE.Color(0.45, 0.72, 1.25)];
 const sets = []; // {mesh, items, kind}
@@ -192,7 +193,7 @@ function camAt(t) { if (CO) { camPos.set(CO[0], CO[1], CO[2]); camTgt.set(CO[3],
 const capEl = $('cap'), titleEl = $('title'), fadeEl = $('fade'), TL = ['TRẬN DI LĂNG', 'Hào Đình · Năm 222 — Lục Tốn hỏa công liên doanh của Lưu Bị'];
 function updEnv(t, nb) { const k = sm(34, 80, t), glow = clamp(nb / 90) , gale = 1 + 2.2 * sm(10, 16, t);
   skyU.top.value.copy(tint(0x6a7fa0, 0x120b0a, k)); skyU.hor.value.copy(tint(0xc97a4b, 0x351810, k)).lerp(new THREE.Color(0xff5a10), glow * 0.45); scene.fog.color.copy(skyU.hor.value).multiplyScalar(0.95); scene.fog.density = lerp(0.0008, 0.0024, k) + glow * 0.0004;
-  hemi.color.copy(tint(0xe2c6a0, 0x8a5a55, k)); hemi.groundColor.copy(tint(0x7a6a4a, 0x4a2a20, k)); hemi.intensity = lerp(1.6, 1.15, k); sun.color.copy(tint(0xffae66, 0xc0643c, k)); sun.intensity = lerp(3.0, 1.1, k);
+  hemi.color.copy(tint(0xe2c6a0, 0x8a5a55, k)); hemi.groundColor.copy(tint(0x7a6a4a, 0x7a4a34, k)); hemi.intensity = lerp(1.6, 1.7, k); moon.intensity = 1.1 * k; sun.color.copy(tint(0xffae66, 0xc0643c, k)); sun.intensity = lerp(3.0, 1.1, k);
   water.material.emissive.setRGB(0.22 * glow, 0.07 * glow, 0.01 * glow); renderer.toneMappingExposure = lerp(1.1, 1.0, k);
   const f = clamp((t - 109.4) / 0.6); fadeEl.style.opacity = t < 0.4 ? 1 - t / 0.4 : f;
   const cp = CAPS.find(c => t >= c[0] && t < c[1]); capEl.style.opacity = cp ? 1 : 0; if (cp) { const h = (cp[2] ? `<b>${cp[2]}</b>` : '') + cp[3]; if (capEl._h !== h) { capEl.innerHTML = h; capEl._h = h; } }

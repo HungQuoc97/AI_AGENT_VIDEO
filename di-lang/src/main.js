@@ -72,28 +72,29 @@ const water = new THREE.Mesh(new THREE.PlaneGeometry(1500, 150).rotateX(-PI / 2)
 function propGeo(key, size, by = 'w') { const o = SU.clone(LIB[key].scene); const root = new THREE.Group(); root.add(o); root.updateMatrixWorld(true); let b = new THREE.Box3().setFromObject(root), s = b.getSize(V3()); const k = size / (by === 'h' ? s.y : Math.max(s.x, s.z)); o.scale.setScalar(k); root.updateMatrixWorld(true); b = new THREE.Box3().setFromObject(root); o.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); root.updateMatrixWorld(true); return bakeGeo([root]); }
 const P = {
   tent: propGeo('tent', 5.5), ctent: propGeo('ctent', 10), cart: propGeo('cart', 4.2), chariot: propGeo('chariot', 5.6), drum: propGeo('drum', 2.6, 'h'), banner: propGeo('banner', 8, 'h'),
-  tree: [propGeo('tree1', 11, 'h'), propGeo('tree2', 9, 'h'), propGeo('bamboo', 8, 'h')], peak: propGeo('peak', 80, 'h'), barge: propGeo('barge', 17) };
+  tree: [propGeo('tree1', 11, 'h'), propGeo('tree2', 9, 'h'), propGeo('bamboo', 8, 'h')], peak: propGeo('peak', 80, 'h'), barge: propGeo('barge', 17), granary: propGeo('granary', 7.5) };
 const mkInst = (geo, n) => { const m = new THREE.InstancedMesh(geo, baseMat, Math.max(1, n)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, WHITE); scene.add(m); return m; };
 const _M = new THREE.Matrix4(), _Q = new THREE.Quaternion(), _E = new THREE.Euler(), _P = V3(), _S = V3(), _C = new THREE.Color(), CHAR = new THREE.Color(0.14, 0.11, 0.095);
 const matr = (x, y, z, yaw, s = 1, sy = s, rx = 0, rz = 0) => { _E.set(rx, yaw, rz, 'YXZ'); _Q.setFromEuler(_E); _P.set(x, y, z); _S.set(s, sy, s); return _M.compose(_P, _Q, _S); };
 const SIDEC = [new THREE.Color(1, 1, 1), new THREE.Color(0.45, 0.72, 1.25)];
 const sets = []; // {mesh, items, kind}
 const reg = (geo, items, kind) => { const mesh = mkInst(geo, items.length); sets.push({ mesh, items, kind }); return mesh; };
-reg(P.tent, L.tents.filter(o => !o.big), 'tent'); reg(P.ctent, L.tents.filter(o => o.big), 'tent'); reg(P.cart, L.carts, 'cart'); reg(P.chariot, L.chariots, 'cart'); reg(P.drum, L.drums, 'static'); reg(P.banner, L.banners, 'banner');
+reg(P.tent, L.tents.filter(o => !o.big), 'tent'); reg(P.ctent, L.tents.filter(o => o.big), 'tent'); reg(P.cart, L.carts, 'cart'); reg(P.chariot, L.chariots, 'cart'); reg(P.drum, L.drums, 'static'); reg(P.granary, L.granaries, 'granary'); reg(P.banner, L.banners, 'banner');
 for (let k = 0; k < 3; k++) reg(P.tree[k], L.trees.filter(o => o.kind === k), 'tree'); reg(P.peak, L.peaks, 'static');
-const boatMesh = mkInst(P.barge, L.boats.length), oxMesh = mkInst(propGeo('oxcart', 6.5), L.ox.length), hayMesh = mkInst(propGeo('hay', 3.6), L.ox.length);
+const wuchMesh = mkInst(P.chariot, Math.max(1, L.wuch.length)), boatMesh = mkInst(P.barge, L.boats.length), oxMesh = mkInst(propGeo('oxcart', 6.5), L.ox.length), hayMesh = mkInst(propGeo('hay', 3.6), L.ox.length);
 for (const o of L.ox) o.y = 0;
-const flam = [...L.tents, ...L.carts, ...L.chariots, ...L.trees, ...L.ox].filter(o => o.ign < 200); for (const o of flam) if (o.h === undefined) o.h = o.big ? 5 : o.kind !== undefined ? [11, 9, 8][o.kind] * o.s : o.big ? 9 : o.rot !== undefined && L.chariots.includes(o) ? 3 : L.carts.includes(o) ? 2.4 : 3.2;
+for (const o of L.granaries) { o.h = 6; }
+const flam = [...L.tents, ...L.carts, ...L.chariots, ...L.trees, ...L.ox, ...L.granaries].filter(o => o.ign < 200); for (const o of flam) if (o.h === undefined) o.h = o.big ? 5 : o.kind !== undefined ? [11, 9, 8][o.kind] * o.s : o.big ? 9 : o.rot !== undefined && L.chariots.includes(o) ? 3 : L.carts.includes(o) ? 2.4 : 3.2;
 for (const { items } of sets) for (const o of items) o.y = G(o.x, o.z);
 for (const o of flam) o.y = G(o.x, o.z);
-{ const cs = new Set(L.carts), hs = new Set(L.chariots), ts = new Set(L.tents), os = new Set(L.ox); for (const o of flam) { o.cart = cs.has(o); o.struct = o.kind === undefined; o.r = o.big ? 4.2 : ts.has(o) ? 2.4 : cs.has(o) ? 1.9 : hs.has(o) ? 2.3 : os.has(o) ? 2 : 2; } }
+{ const cs = new Set(L.carts), hs = new Set(L.chariots), ts = new Set(L.tents), os = new Set(L.ox), gs = new Set(L.granaries); for (const o of flam) { o.cart = cs.has(o); o.struct = o.kind === undefined; o.r = gs.has(o) ? 3.4 : o.big ? 4.2 : ts.has(o) ? 2.4 : cs.has(o) ? 1.9 : hs.has(o) ? 2.3 : os.has(o) ? 2 : 2; } }
 function oxPos(o, t) { const k = o.tr; let j = 0; while (j < k.length - 2 && k[j + 1][0] <= t) j++; const a = k[j], b = k[j + 1], u = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0])) : 0; o.x = lerp(a[1], b[1], u); o.z = lerp(a[2], b[2], u); o.y = G(o.x, o.z); o.mv = u > 0 && u < 1; if (o.yaw === undefined) o.yaw = Math.atan2(b[1] - a[1], b[2] - a[2]); }
 for (const a of ARROWS) { a.y0 = G(a.x0, a.z0); a.y1 = G(a.x1, a.z1); }
 function updProps(t) {
   for (const { mesh, items, kind } of sets) { items.forEach((o, i) => { const y = o.y, s = o.s || 1; let col = WHITE, sy = s, sw = 0;
     if (kind === 'banner') { const wind = 0.05 + 0.1 * sm(10, 14, t); sw = Math.sin(t * 2.2 + o.ph) * wind; col = SIDEC[o.side]; }
-    if (o.ign !== undefined && o.ign < 200) { const b = clamp((t - o.ign) / (o.burn * (kind === 'tree' ? 0.6 : 0.35))), done = clamp((t - o.ign - o.burn) / 8); if (b > 0) { _C.copy(WHITE).lerp(CHAR, b * 0.93); col = _C; } if (kind === 'tent' || kind === 'cart') sy = s * (1 - 0.65 * done); if (kind === 'tree') sy = s * (1 - 0.25 * done); }
-    const bs = o.ign !== undefined && o.ign < 200 && (kind === 'tent' || kind === 'cart') ? clamp((t - o.ign - o.burn * 0.5) / (o.burn * 0.5 + 6)) : 0; mesh.setMatrixAt(i, matr(o.x, y - 0.05 - bs * 0.5, o.z, o.rot || 0, s, sy, bs * 0.12 * Math.sin(o.x), sw + bs * 0.15 * Math.cos(o.z))); mesh.setColorAt(i, col); });
+    if (o.ign !== undefined && o.ign < 200) { const b = clamp((t - o.ign) / (o.burn * (kind === 'tree' ? 0.6 : kind === 'granary' ? 0.55 : 0.35))), done = clamp((t - o.ign - o.burn) / 8); if (b > 0) { _C.copy(WHITE).lerp(CHAR, b * 0.93); col = _C; } if (kind === 'tent' || kind === 'cart') sy = s * (1 - 0.65 * done); if (kind === 'granary') sy = s * (1 - 0.12 * done); if (kind === 'tree') sy = s * (1 - 0.25 * done); }
+    const bs = o.ign !== undefined && o.ign < 200 && (kind === 'tent' || kind === 'cart' || kind === 'granary') ? clamp((t - o.ign - o.burn * 0.5) / (o.burn * 0.5 + 6)) * (kind === 'granary' ? 0.35 : 1) : 0; mesh.setMatrixAt(i, matr(o.x, y - 0.05 - bs * 0.5, o.z, o.rot || 0, s, sy, bs * 0.12 * Math.sin(o.x), sw + bs * 0.15 * Math.cos(o.z))); mesh.setColorAt(i, col); });
     mesh.count = items.length; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
   L.ox.forEach((o, i) => { oxPos(o, t); const a = t - o.ign, b = clamp(a / 20); _C.copy(WHITE).lerp(CHAR, b * 0.9); oxMesh.setMatrixAt(i, matr(o.x, o.y + (o.mv ? Math.abs(Math.sin(t * 9 + i)) * 0.12 : 0), o.z, o.yaw, 1, 1 - 0.3 * clamp((a - o.burn) / 8), 0, o.mv ? Math.sin(t * 7 + i) * 0.04 : 0)); oxMesh.setColorAt(i, _C); const hf = Math.min(1, Math.max(0, 1 - (a - o.burn * 0.5) / (o.burn * 0.5))), hs = (a > 0 ? Math.max(0.15, hf) : 1) * 1.0; hayMesh.setMatrixAt(i, matr(o.x - Math.sin(o.yaw) * 0.3, o.y + 0.85 + (o.mv ? Math.abs(Math.sin(t * 9 + i)) * 0.12 : 0), o.z - Math.cos(o.yaw) * 0.3, o.yaw, 1, hs)); hayMesh.setColorAt(i, _C); });
   hayMesh.count = L.ox.length; hayMesh.instanceMatrix.needsUpdate = true; hayMesh.instanceColor.needsUpdate = true;
@@ -103,6 +104,8 @@ function updProps(t) {
     for (let side = -1; side <= 1; side += 2) { const lat = side * 0.75 + (run > 0 ? side * run * 1.3 : 0), fwd = 4.0 + (run > 0 ? run * 9 : 0), x = o.x + fx * fwd + rx * lat, z = o.z + fz * fwd + rz * lat, a = moving ? HP.Run : HP.Idle, off = hash(i, side + 5), rate = run > 0 ? 1.3 : 1.15,
         fr = Math.floor((((t * rate / a.dur + off) % 1) + 1) % 1 * a.n) % a.n; a.pool.add(fr, matr(x, G(x, z) + (moving ? Math.abs(Math.sin(t * 8 + i)) * 0.06 : 0), z, o.yaw + (run > 0 ? side * Math.min(0.5, run * 0.2) : 0)), WHITE); } });
   HP.Run.pool.end(); HP.Idle.pool.end();
+  L.wuch.forEach((c, i) => { const k = c.tr; let j = 0; while (j < k.length - 2 && k[j + 1][0] <= t) j++; const a = k[j], b = k[j + 1], u = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0])) : 0, x = lerp(a[1], b[1], u), z = lerp(a[2], b[2], u); wuchMesh.setMatrixAt(i, matr(x, G(x, z) + (u > 0 && u < 1 ? Math.sin(t * 5 + i) * 0.04 : 0), z, c.yaw, 1)); wuchMesh.setColorAt(i, SIDEC[1]); });
+  wuchMesh.count = L.wuch.length; wuchMesh.instanceMatrix.needsUpdate = true; if (wuchMesh.instanceColor) wuchMesh.instanceColor.needsUpdate = true;
   L.boats.forEach((b, i) => { const k = b.tr; let j = 0; while (j < k.length - 2 && k[j + 1][0] <= t) j++; const a = k[j], c = k[j + 1], u = c[0] > a[0] ? clamp((t - a[0]) / (c[0] - a[0])) : 0, x = lerp(a[1], c[1], u), z = lerp(a[2], c[2], u);
     boatMesh.setMatrixAt(i, matr(x, -1.2 + Math.sin(t * 1.3 + i) * 0.12, z, b.side ? PI / 2 : PI / 2 + 0.2, 1, 1, Math.sin(t * 1.1 + i) * 0.02, Math.sin(t * 0.9 + i * 2) * 0.03)); boatMesh.setColorAt(i, SIDEC[b.side]); });
   boatMesh.count = L.boats.length; boatMesh.instanceMatrix.needsUpdate = true; boatMesh.instanceColor.needsUpdate = true;
@@ -115,19 +118,23 @@ const SEAT = +(Q.get('seat') || 0.9), SEATZ = +(Q.get('seatz') || -0.1);
 function bakeSoldier(key, tn) { const u = { root: new THREE.Group() }; u.obj = SU.clone(LIB[key].scene); u.root.add(u.obj); scene.add(u.root); u.mx = new THREE.AnimationMixer(u.obj); const out = {};
   if (key === 'crossbow') { for (const n of ['attach-righthand', 'garment-quiver']) { const o = u.obj.getObjectByName(n); if (o) o.visible = false; } const bw = new THREE.Group(), bi = SU.clone(LIB.bow.scene); bw.add(bi); bonesOf(u.obj).Spine2.add(bw); bw.position.set(...BOW_BACK.p); bw.rotation.set(...BOW_BACK.r); bw.scale.setScalar(0.92); bi.position.copy(bowC).negate(); }
   for (const k in FR) { const c = clipOf(key, k), geos = []; for (let f = 0; f < FR[k]; f++) { poseAt(u.mx, c, c.duration * f / FR[k]); u.root.updateMatrixWorld(true); geos.push(bakeGeo([u.root], tn)); } out[k] = { geos, dur: c.duration }; }
+  if (key === 'spear') out.Atk = bakeSpearAtk(tn);
   scene.remove(u.root); return out; }
-function bakeCav(tn) { const h = { root: new THREE.Group() }; h.obj = SU.clone(LIB.horse.scene); h.obj.scale.setScalar(HORSE_S / 0.85); h.root.add(h.obj); h.mx = new THREE.AnimationMixer(h.obj);
-  const r = { root: new THREE.Group() }; r.obj = SU.clone(LIB.spear.scene); r.obj.position.set(0, SEAT, SEATZ); r.obj.scale.setScalar(0.92); r.root.add(r.obj); h.root.add(r.root); scene.add(h.root); r.mx = new THREE.AnimationMixer(r.obj); const rIdle = clipOf('spear', 'Idle'), rb = bonesOf(r.obj), out = {};
-  r.obj.updateMatrixWorld(true); poseAt(r.mx, rIdle, 0.2); h.root.updateMatrixWorld(true);
+function bakeCav(tn, sc = 1) { const h = { root: new THREE.Group() }; h.obj = SU.clone(LIB.horse.scene); h.obj.scale.setScalar(HORSE_S / 0.85); h.root.add(h.obj); h.mx = new THREE.AnimationMixer(h.obj);
+  const r = { root: new THREE.Group() }; r.obj = SU.clone(LIB.spear.scene); r.obj.position.set(0, SEAT, SEATZ); r.obj.scale.setScalar(0.92); r.root.add(r.obj); h.root.add(r.root); scene.add(h.root); r.mx = new THREE.AnimationMixer(r.obj); const rIdle = clipOf('spear', 'Idle'), rb = bonesOf(r.obj), out = {}; r.bone = rb;
+  r.obj.updateMatrixWorld(true); poseAt(r.mx, rIdle, 0.2); h.root.updateMatrixWorld(true); armLensOf(r);
   const wpR = n => rb[n].getWorldPosition(V3()), legLen = {}; for (const sd of ['Left', 'Right']) legLen[sd] = [wpR(sd + 'UpLeg').distanceTo(wpR(sd + 'Leg')), wpR(sd + 'Leg').distanceTo(wpR(sd + 'Foot'))];
   const riderLegs = () => { r.obj.updateMatrixWorld(true); const H = r.obj.worldToLocal(rb.Hips.getWorldPosition(V3())); for (const [sd, sx] of [['Left', 1], ['Right', -1]]) { const T = r.obj.localToWorld(H.clone().add(V3(sx * 0.5, -0.72, 0.1))); ikArm(rb[sd + 'UpLeg'], rb[sd + 'Leg'], rb[sd + 'Foot'], T, V3(sx * 0.35, 0.1, 1), legLen[sd][0], legLen[sd][1]); } };
-  for (const k in FR) { const c = clipOf('horse', k), geos = []; for (let f = 0; f < FR[k]; f++) { poseAt(h.mx, c, c.duration * f / FR[k]); poseAt(r.mx, rIdle, 0.2); h.root.updateMatrixWorld(true); riderLegs(); h.root.updateMatrixWorld(true); geos.push(bakeGeo([h.root], tn)); } out[k] = { geos, dur: c.duration }; }
+  const VAR = [['Idle', 'Idle', FR.Idle, false], ['Walk', 'Walk', FR.Walk, false], ['Run', 'Run', FR.Run, false], ['RAtk', 'Run', ATK_N, true], ['RAtkI', 'Idle', ATK_N, true]];
+  for (const [key, hk, n, atk] of VAR) { const c = clipOf('horse', hk), geos = []; for (let f = 0; f < n; f++) { poseAt(h.mx, c, c.duration * f / n); poseAt(r.mx, rIdle, 0.2); h.root.updateMatrixWorld(true); riderLegs(); if (atk) applySpearPose(r, spearPhase(f / n), 0.35, 0.6); h.root.updateMatrixWorld(true); geos.push(bakeGeo([h.root], tn)); } out[key] = { geos, dur: c.duration }; }
   scene.remove(h.root); return out; }
 
 // ---------- cung thủ: cung thật, kéo dây, lắp tên lửa, thả (IK hai tay) ----------
 LIB.bow.scene.traverse(m => { if (!m.isMesh) return; const g = m.geometry, pos = g.attributes.position; if (!g.index) return; const ix = g.index.array, keep = [], col = g.attributes.color;   // bỏ dây tĩnh của mô hình cung (sẽ vẽ dây động)
   for (let i = 0; i < ix.length; i += 3) { let str = true, lo = true, hi = true; for (let k = 0; k < 3; k++) { const v = ix[i + k], y = pos.getY(v); if (!col || col.getZ(v) <= col.getX(v)) str = false; if (y >= 0.2) lo = false; if (y <= 1.25) hi = false; } if (lo || hi) str = false; if (!str) keep.push(ix[i], ix[i + 1], ix[i + 2]); }
   g.setIndex(keep); });
+const bowGeos = []; LIB.bow.scene.traverse(m => { if (m.isMesh) bowGeos.push([m.geometry, m.geometry.attributes.position.array.slice()]); });
+function bendBow(b) { for (const [g, o] of bowGeos) { const a = g.attributes.position.array; for (let i = 0; i < a.length; i += 3) { const y = o[i + 1], dy = Math.abs(y - GRIP_Y), Lh = y > GRIP_Y ? BOW_TOP - GRIP_Y : GRIP_Y; let x = o[i], yy = y; if (dy > 0.15) { const w = ((dy - 0.15) / (Lh - 0.15)) ** 2; x += b * w; yy -= Math.sign(y - GRIP_Y) * b * 0.25 * w; } a[i] = x; a[i + 1] = yy; a[i + 2] = o[i + 2]; } g.attributes.position.needsUpdate = true; } }
 const GRIP_Y = 0.68, BOW_TOP = 1.454, TIP_X = 0.115, BOW_S = 0.96, BOW_BACK = { p: [0, -0.3, -0.2], r: [0, PI, 0.9] }, bowC = new THREE.Box3().setFromObject(LIB.bow.scene).getCenter(new THREE.Vector3());
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _p1 = V3(), _p2 = V3(), _p3 = V3(), _p4 = V3(), _mm = new THREE.Matrix4(), UPV = V3(0, 1, 0);
 function setWorldQuat(bone, q) { bone.parent.getWorldQuaternion(_qa); bone.quaternion.copy(_qa.invert().multiply(q)); bone.updateMatrixWorld(true); }
@@ -162,11 +169,30 @@ function bakeAim(tn) {
     const N = WL.clone().addScaledVector(F, -0.17).lerp(anchor, S.draw).addScaledVector(F, -S.slip);
     ikArm(u.bone.LeftArm, u.bone.LeftForeArm, u.bone.LeftHand, WL, V3(0.4, -0.3, 0.2), u.lenL[0], u.lenL[1]); ikArm(u.bone.RightArm, u.bone.RightForeArm, u.bone.RightHand, N, V3(-0.2, 0.25, -1), u.lenR[0], u.lenR[1]); u.obj.updateMatrixWorld(true);
     const top = UPV.clone().addScaledVector(F, -UPV.dot(F)).normalize(), c1 = F.clone().negate(), bq = basisQuat(c1, top, new THREE.Vector3().crossVectors(c1, top)); bowG.position.copy(WL); bowG.quaternion.copy(bq); bowG.updateMatrixWorld(true);
-    const Lw = v => WL.clone().add(v.clone().multiplyScalar(BOW_S).applyQuaternion(bq)), tA = Lw(V3(TIP_X, BOW_TOP - GRIP_Y, 0)), tB = Lw(V3(TIP_X, -GRIP_Y, 0)); segTo(s1, tA, N); segTo(s2, N, tB);
+    const Lw = v => WL.clone().add(v.clone().multiplyScalar(BOW_S).applyQuaternion(bq)), bb = S.draw * 0.13; bendBow(bb); const tA = Lw(V3(TIP_X + bb, BOW_TOP - GRIP_Y - bb * 0.25, 0)), tB = Lw(V3(TIP_X + bb, -GRIP_Y + bb * 0.25, 0)); segTo(s1, tA, N); segTo(s2, N, tB);
     arr.visible = S.arrow; if (S.arrow) { arr.position.copy(N); arr.quaternion.setFromUnitVectors(V3(0, 0, 1), F); arr.updateMatrixWorld(true); tips.push(N.clone().addScaledVector(F, ARROW_L).toArray()); } else tips.push(null);
     geos.push(bakeGeo([u.root, bowG, s1, s2, arr], tn)); }
-  scene.remove(u.root, bowG, s1, s2, arr); return { geos, tips };
+  bendBow(0); scene.remove(u.root, bowG, s1, s2, arr); return { geos, tips };
 }
+
+// ---------- đâm giáo: thủ thế -> giương -> đâm -> thu về (IK hai tay, khiên tay trái) ----------
+const dirFromYP = (yaw, pitch) => V3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)), easeS = u => u * u * (3 - 2 * u);
+const spearQuat = F => { const side = new THREE.Vector3().crossVectors(UPV, F).normalize().multiplyScalar(-1), c3 = F.clone(), c2 = new THREE.Vector3().crossVectors(c3, side); return basisQuat(side, c2, c3); };
+const shieldQuat = N => { const c2 = N.clone().normalize(), c3 = UPV.clone().addScaledVector(c2, -UPV.dot(c2)).normalize(), c1 = new THREE.Vector3().crossVectors(c2, c3); return basisQuat(c1, c2, c3); };
+const SKEY = { guard: { R: [-0.16, 1.04, 0.22], yaw: 0.10, pit: 0.14, L: [0.22, 1.16, 0.34], N: [0.15, 0.1, 1], twist: -0.35, lean: 0.05 }, windup: { R: [-0.14, 1.12, -0.02], yaw: 0.05, pit: 0.10, L: [0.20, 1.20, 0.40], N: [0.1, 0.1, 1], twist: -0.55, lean: -0.06 }, thrust: { R: [-0.10, 1.22, 0.50], yaw: 0.0, pit: 0.0, L: [0.22, 1.12, 0.28], N: [0.3, 0.1, 1], twist: 0.10, lean: 0.28 } };
+const SRES = {}; for (const k in SKEY) { const K = SKEY[k]; SRES[k] = { R: V3(...K.R), q: spearQuat(dirFromYP(K.yaw, K.pit)), L: V3(...K.L), Lq: shieldQuat(V3(...K.N).normalize()), twist: K.twist, lean: K.lean }; }
+const spMix = (a, b, u) => ({ R: a.R.clone().lerp(b.R, u), q: a.q.clone().slerp(b.q, u), L: a.L.clone().lerp(b.L, u), Lq: a.Lq.clone().slerp(b.Lq, u), twist: lerp(a.twist, b.twist, u), lean: lerp(a.lean, b.lean, u) });
+function spearPhase(ph) { if (ph < 0.3) return spMix(SRES.guard, SRES.windup, easeS(ph / 0.3)); if (ph < 0.45) return spMix(SRES.windup, SRES.thrust, (ph - 0.3) / 0.15); if (ph < 0.6) return SRES.thrust; return spMix(SRES.thrust, SRES.guard, easeS((ph - 0.6) / 0.4)); }
+function applySpearPose(u, P, tw = 1, ln = 1) {
+  const b = u.bone; for (const n of ['Spine', 'Spine1', 'Spine2']) b[n].quaternion.multiply(_qa.setFromEuler(new THREE.Euler(P.lean * ln / 3, P.twist * tw / 3, 0, 'YXZ'))); u.obj.updateMatrixWorld(true);
+  const rq = u.obj.getWorldQuaternion(new THREE.Quaternion()), W = p => u.obj.localToWorld(p.clone()), Wd = d => d.clone().applyQuaternion(rq);
+  ikArm(b.RightArm, b.RightForeArm, b.RightHand, W(P.R), Wd(V3(-0.6, -1, -0.2)), u.lenR[0], u.lenR[1]); setWorldQuat(b.RightHand, rq.clone().multiply(P.q));
+  ikArm(b.LeftArm, b.LeftForeArm, b.LeftHand, W(P.L), Wd(V3(0.6, -1, -0.2)), u.lenL[0], u.lenL[1]); setWorldQuat(b.LeftHand, rq.clone().multiply(P.Lq)); u.obj.updateMatrixWorld(true);
+}
+function armLensOf(u) { u.obj.updateMatrixWorld(true); const wp = n => u.bone[n].getWorldPosition(V3()); u.lenL = [wp('LeftArm').distanceTo(wp('LeftForeArm')), wp('LeftForeArm').distanceTo(wp('LeftHand'))]; u.lenR = [wp('RightArm').distanceTo(wp('RightForeArm')), wp('RightForeArm').distanceTo(wp('RightHand'))]; }
+const ATK_N = 12;
+function bakeSpearAtk(tn) { const u = { root: new THREE.Group() }; u.obj = SU.clone(LIB.spear.scene); u.root.add(u.obj); scene.add(u.root); u.mx = new THREE.AnimationMixer(u.obj); u.bone = bonesOf(u.obj); const idle = clipOf('spear', 'Idle'); poseAt(u.mx, idle, 0.2); armLensOf(u); const geos = [];
+  for (let f = 0; f < ATK_N; f++) { poseAt(u.mx, idle, 0.2); u.root.updateMatrixWorld(true); applySpearPose(u, spearPhase(f / ATK_N)); geos.push(bakeGeo([u.root], tn)); } scene.remove(u.root); return { geos, dur: 1 }; }
 
 function bakeHorseOnly() { const h = { root: new THREE.Group() }; h.obj = SU.clone(LIB.horse.scene); h.obj.scale.setScalar(HORSE_S / 0.85); h.root.add(h.obj); scene.add(h.root); h.mx = new THREE.AnimationMixer(h.obj); const out = {};
   for (const k of ['Idle', 'Run']) { const c = clipOf('horse', k), geos = []; for (let f = 0; f < FR[k]; f++) { poseAt(h.mx, c, c.duration * f / FR[k]); h.root.updateMatrixWorld(true); geos.push(bakeGeo([h.root], null)); } out[k] = { pool: new Pool(geos, L.ox.length * 2 + 2), dur: c.duration, n: geos.length }; }
@@ -176,7 +202,11 @@ const HP = bakeHorseOnly();
 const cnt = (s, t) => U.filter(u => u.side === s && u.type === t).length, POOLS = [0, 1].map(s => { const sp = bakeSoldier('spear', SIDE_TINT[s]), ar = bakeSoldier('crossbow', SIDE_TINT[s]), cv = bakeCav(SIDE_TINT[s]), mk = (set, n) => { const o = {}; for (const k in set) o[k] = { pool: new Pool(set[k].geos, n + 2), dur: set[k].dur, n: set[k].geos.length }; return o; };
   const ai = bakeAim(SIDE_TINT[s]), bowSet = mk(ar, cnt(s, 'bow')); bowSet.Aim = { pool: new Pool(ai.geos, cnt(s, 'bow') + 2), dur: 1, n: AIM_N, tips: ai.tips };
   return { spear: mk(sp, cnt(s, 'spear')), bow: bowSet, cav: mk(cv, cnt(s, 'cav')) }; });
-const ALLP = POOLS.flatMap(p => Object.values(p).flatMap(o => Object.values(o).map(x => x.pool)));
+const GOLD = new THREE.Color(1.7, 1.25, 0.35), SILV = new THREE.Color(1.05, 1.1, 1.5), HMAP = { luxun: 'wu', zhuran: 'wu', liubei: 'shu', fudong: 'shuSpear' };
+const mkP = (set, n) => { const o = {}; for (const k in set) o[k] = { pool: new Pool(set[k].geos, n), dur: set[k].dur, n: set[k].geos.length }; return o; };
+const HSETS = { wu: mkP(bakeCav(SILV), 4), shu: mkP(bakeCav(GOLD), 3), shuSpear: mkP(bakeSoldier('spear', GOLD), 3) }, HBANC = { luxun: [0.6, 0.85, 1.5], zhuran: [0.4, 0.7, 1.4], liubei: [1.5, 1.25, 0.4], fudong: [1.4, 0.4, 0.35] };
+const heroList = U.filter(u => u.hero), heroBan = mkInst(P.banner, Math.max(1, heroList.length));
+const ALLP = [...Object.values(HSETS).flatMap(o => Object.values(o).map(x => x.pool)), ...POOLS.flatMap(p => Object.values(p).flatMap(o => Object.values(o).map(x => x.pool)))];
 
 // ---------- hạt: lửa / khói / tàn / tên lửa ----------
 const spriteMat = (additive, depthWrite = false) => new THREE.ShaderMaterial({ transparent: true, depthWrite, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { sc: { value: 1 } },
@@ -233,23 +263,25 @@ function sample(u, t) { const k = u.tr; let i = 0, lo = 0, hi = k.length - 2; if
   return { i, face: a[4], x: lerp(a[1], b[1], w), z: lerp(a[2], b[2], w), st: a[3], vx: d > 0 ? (b[1] - a[1]) / d : 0, vz: d > 0 ? (b[2] - a[2]) / d : 0, t0: a[0] }; }
 const SHU = $('cs'), WUE = $('cw');
 function updUnits(t) { for (const p of ALLP) p.begin(); const col = WHITE; let sa = 0, wa = 0;
-  for (const u of U) { const dead = t >= u.dead, s = sample(u, dead ? u.dead : t), P = POOLS[u.side][u.type], off = hash01(u.id), y = G(s.x, s.z), sp = Math.hypot(s.vx, s.vz);
+  for (const u of U) { const dead = t >= u.dead, s = sample(u, dead ? u.dead : t), P = u.hero ? HSETS[HMAP[u.hero]] : POOLS[u.side][u.type], hs = u.hero ? 1.18 : 1, off = hash01(u.id), y = G(s.x, s.z), sp = Math.hypot(s.vx, s.vz);
     if (!dead) u.side ? wa++ : sa++;
     let yaw; if (sp > 0.3) yaw = Math.atan2(s.vx, s.vz); else if (s.face !== undefined) yaw = s.face; else { const m = lastMoveYaw(u, s.i); yaw = m !== undefined ? m : u.face; }
     // quay thân mượt (yaw ghi nhớ theo hướng đi gần nhất)
     let anim = 'Idle', rate = 1, lunge = 0, pitch = 0, lift = 0, roll = 0, st = dead ? ST.DEAD : s.st;
     if (st === ST.WALK) { anim = 'Walk'; rate = clamp(sp / (u.type === 'cav' ? 3.5 : 1.8), 0.6, 1.6); } else if (st === ST.RUN) { anim = 'Run'; rate = clamp(sp / (u.type === 'cav' ? 11.5 : 5.5), 0.6, 1.5); }
-    else if (st === ST.ATK) { if (sp > 1.5) { anim = 'Run'; } if (u.type === 'bow') { pitch = 0; } else { lunge = 0.35 * Math.max(0, Math.sin((t + off * 3) * 7)); pitch = 0.18 * Math.sin((t + off * 3) * 7) + 0.1; } }
+    else if (st === ST.ATK) { if (u.type === 'spear') anim = 'Atk'; else if (u.type === 'cav') { anim = sp > 1.5 ? 'RAtk' : 'RAtkI'; rate = sp > 1.5 ? clamp(sp / 11.5, 0.7, 1.4) : 1; } }
     else if (st === ST.AIM) { pitch = 0; }
     let aimF = -1; if (u.type === 'bow' && !dead && u.vols && (st === ST.AIM || st === ST.ATK)) { for (const vt of u.vols) { const dt = t - vt; if (dt >= -1.8 && dt < 0.7) { aimF = dt < 0 ? Math.min(9, Math.floor((dt + 1.8) / 1.8 * 10)) : dt < 0.1 ? 10 : dt < 0.3 ? 11 : dt < 0.5 ? 12 : 13; break; } } if (aimF < 0) aimF = 0; anim = 'Aim'; }
     let mat;
     if (dead) { const k = clamp((t - u.dead) / 0.7), kk = k * k * (3 - 2 * k); if (u.type === 'cav') mat = matr(s.x, y - 0.1 * kk, s.z, yaw, 1, 1, 0, kk * 1.45); else mat = matr(s.x, y + 0.12 * kk, s.z, yaw, 1, 1, -kk * 1.5 - 0.0, 0); anim = 'Idle'; }
-    else mat = matr(s.x + Math.sin(yaw) * lunge * 0.5, y + lift, s.z + Math.cos(yaw) * lunge * 0.5, yaw, 1, 1, pitch, roll);
-    const oo = P[anim], fr = aimF >= 0 ? aimF : dead ? 0 : Math.floor((((t * rate / oo.dur + off) % 1) + 1) % 1 * oo.n) % oo.n;
+    else mat = matr(s.x, y + lift, s.z, yaw, hs, hs, pitch, roll);
+    const oo = P[anim], atkSpd = anim === 'Atk' ? 1.1 : anim === 'RAtkI' ? 0.9 : 1, fr = aimF >= 0 ? aimF : dead ? 0 : (anim === 'Atk' || anim === 'RAtkI') ? Math.floor((((t * atkSpd + off) % 1) + 1) % 1 * oo.n) % oo.n : Math.floor((((t * rate / oo.dur + off) % 1) + 1) % 1 * oo.n) % oo.n;
     let c = col; if (dead) { const k = clamp((t - u.dead) / 6); _C.setRGB(1 - 0.55 * k, 1 - 0.55 * k, 1 - 0.55 * k); c = _C; } else { const bt = t - fireT(s.x, s.z); if (u.side === 0 && bt > 0 && bt < 6 && ST.RUN === st) { _C.setRGB(1, 0.75, 0.6); c = _C; } }
     if (u.torch && !dead && t > 39 && t < 100 && (st === ST.RUN || st === ST.ATK || st === ST.WALK)) ARW.add(s.x + Math.sin(yaw + 0.9) * 0.55, y + 1.75, s.z + Math.cos(yaw + 0.9) * 0.55, 2.4 + Math.sin(t * 14 + u.id) * 0.5, 1, 0.55, 0.12, 0.95);
     if (aimF >= 0 && oo.tips[aimF]) { const tp = oo.tips[aimF], cy = Math.cos(yaw), sy = Math.sin(yaw); ARW.add(s.x + tp[0] * cy + tp[2] * sy, y + tp[1], s.z - tp[0] * sy + tp[2] * cy, 2.0 + Math.sin(t * 30 + u.id) * 0.4, 1, 0.55, 0.12, 0.9); }
+    if (u.hero) { const hi = heroList.indexOf(u); heroBan.setMatrixAt(hi, dead ? matr(0, -50, 0, 0, 0.001) : matr(s.x - Math.sin(yaw) * 0.9, y + (u.type === 'cav' ? 1.4 : 0.2), s.z - Math.cos(yaw) * 0.9, yaw, 0.62)); _C.setRGB(...HBANC[u.hero]); heroBan.setColorAt(hi, _C); }
     oo.pool.add(fr, mat, c); }
+  heroBan.count = heroList.length; heroBan.instanceMatrix.needsUpdate = true; if (heroBan.instanceColor) heroBan.instanceColor.needsUpdate = true;
   for (const p of ALLP) p.end(); SHU.textContent = sa; WUE.textContent = wa; return [sa, wa]; }
 
 // ---------- camera, ánh sáng, phụ đề ----------

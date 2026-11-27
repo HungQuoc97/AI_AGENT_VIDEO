@@ -62,7 +62,7 @@ L.ox = []; for (let k = 0; k < 14; k++) { const z0 = 25 + (k - 6.5) * 6, tx = k 
   put(L.ox, { x: x0, z: z0, h: 4.5, yaw: Math.atan2(tx - x0, tz - z0), ign: 33.2, burn: 48, tr: [[0, x0, z0], [tg, x0, z0], [tg + dd / sp, tx, tz], [T_END, tx, tz]] }); }
 // ---------- quân ----------
 export const U = []; export const ARROWS = [];
-class B { constructor(side, type, x, z, camp = -1) { this.id = U.length; this.side = side; this.type = type; this.camp = camp; this.t = 0; this.x = x; this.z = z; this.tr = []; this.dead = 1e9; this.face = side ? Math.PI * 1.5 : Math.PI / 2; U.push(this); }
+class B { constructor(side, type, x, z, camp = -1) { this.id = U.length; this.side = side; this.type = type; this.camp = camp; this.t = 0; this.x = x; this.z = z; this.tr = []; this.dead = 1e9; this.vols = []; this.face = side ? Math.PI * 1.5 : Math.PI / 2; U.push(this); }
   hold(until, st = ST.IDLE, face) { if (until <= this.t) return this; this.tr.push([this.t, this.x, this.z, st, face]); this.t = until; return this; }
   move(x, z, speed, st) { const d = dist(this.x, this.z, x, z); if (d < 0.01) return this; this.tr.push([this.t, this.x, this.z, st === undefined ? (speed > 3.2 ? ST.RUN : ST.WALK) : st, undefined]); this.t += d / speed; this.x = x; this.z = z; return this; }
   wander(until, w, cx, cz, sp = 1.8) { while (this.t < until) { this.hold(this.t + rr(1.5, 6)); this.move(Math.min(cx + w[0], Math.max(cx - w[0], this.x + rr(-8, 8))), Math.min(cz + w[1], Math.max(cz - w[1], this.z + rr(-8, 8))), sp); } return this; }
@@ -95,14 +95,14 @@ for (const [nm, [cx, cz], w, d] of SUB) { const al = Math.max(37, fireT(cx, cz) 
 for (const u of rear) { u.hold(u.t); u.move(A.REAR[0] + rr(-6, 6), A.REAR[1] + rr(-16, 16), 6, ST.RUN); }
 // --- Ngô ---
 const probe = []; for (let k = 0; k < 50; k++) { const u = new B(1, 'spear', 278 + rr(-8, 8), 25 + rr(-14, 14)); u.hold(14 + rr(0, 1.5)); u.move(236 + rr(-3, 6), 15 + rr(-20, 20), 5.5, ST.RUN); u.hold(u.t + rr(2, 3), ST.ATK); u.move(300 + rr(-10, 10), 25 + rr(-14, 14), 5.5, ST.RUN); if (k < 8) u.dead = 22 + rr(0, 2); u.hold(38.5, ST.IDLE); probe.push(u); }
-for (let k = 0; k < 150; k++) { const u = new B(1, 'spear', 315 + rr(-12, 12), 25 + rr(-30, 30)); u.torch = true; u.hold(28 + rr(0, 2)); u.move(262 + rr(-6, 6), 25 + rr(-45, 45), 5.5, ST.WALK); u.hold(39 + rr(0, 2)); u.move(212 + rr(-18, 14), 15 + rr(-30, 30), 7.5, ST.RUN); u.hold(u.t + rr(6, 9), ST.ATK); if (k < 14) u.dead = 46 + rr(0, 8);
+for (let k = 0; k < 150; k++) { const u = new B(1, 'spear', 315 + rr(-12, 12), 25 + rr(-30, 30)); u.torch = true; u.hold(28 + rr(0, 2)); u.move(268 + rr(-8, 8), 25 + (k % 2 ? 1 : -1) * (62 + rr(0, 45)), 5.5, ST.WALK); u.hold(39 + rr(0, 2)); u.move(212 + rr(-18, 14), 15 + rr(-30, 30), 7.5, ST.RUN); u.hold(u.t + rr(6, 9), ST.ATK); if (k < 14) u.dead = 46 + rr(0, 8);
   u.move(-10 - rr(0, 140), 25 + rr(-35, 35), 3.2, ST.WALK); }
 for (const u of probe) { u.hold(60); u.move(130 + rr(-30, 30), 25 + rr(-25, 25), 2.5, ST.WALK); }
 for (let k = 0; k < 20; k++) { const hill = k < 8, u = new B(1, 'spear', (hill ? A.LU_HILL[0] : A.WU_HQ[0]) + rr(-14, 14), (hill ? A.LU_HILL[1] : A.WU_HQ[1]) + rr(-14, 14)); u.wander(T_END, [14, 14], u.x, u.z, 1.6); }
 // cung thủ Ngô: dàn tuyến lúc 28–33, hỏa tiễn 34 & 37 (+các loạt tiếp theo), sau đó theo lửa tiến về tây
 const VOL = [34, 36.5, 39, 41.5];
 for (let k = 0; k < 130; k++) { const row = k % 3, col = Math.floor(k / 3), z = 20 + (col - 21.5) * 1.6, x = A.WU_LINE[0] + row * 2.6; const u = new B(1, 'bow', 330 + rr(0, 18), 30 + rr(-30, 30)); u.hold(22.5 + rr(0, 1)); u.move(x, z, 5.5, ST.RUN); u.hold(32.5, ST.IDLE, Math.PI * 1.5);
-  VOL.forEach((vt, vi) => { const j = rr(-0.25, 0.25); u.hold(vt + j, ST.AIM, Math.PI * 1.5); u.hold(vt + j + 0.7, ST.ATK); const tc = vi % 2 ? A.C2 : A.C1; ARROWS.push({ t0: vt + j, dur: 2.0 + rr(0, 0.4), x0: x, z0: z, x1: tc[0] + rr(-34, 34), z1: tc[1] + rr(-30, 30), h: 32 + rr(0, 10), fire: true }); });
+  VOL.forEach((vt, vi) => { const j = rr(-0.25, 0.25); u.vols.push(vt + j); u.hold(vt + j, ST.AIM, Math.PI * 1.5); u.hold(vt + j + 0.7, ST.ATK); const tc = vi % 2 ? A.C2 : A.C1; ARROWS.push({ t0: vt + j, dur: 2.6 + rr(0, 0.5), x0: x - 0.6, z0: z, x1: tc[0] + rr(-34, 34), z1: tc[1] + rr(-30, 30), h: 36 + rr(0, 12), fire: true }); });
   u.hold(44, ST.AIM); u.move(120 + rr(-30, 80) + row * 3, z, 3.4, ST.WALK); }
 // Thục C1 bắn trả toán thăm dò (t≈20.5, 22.5)
 for (let k = 0; k < 30; k++) { const u = U.find(q => q.side === 0 && q.camp === 0 && q.type === 'bow' && !q._s && (q._s = 1)); if (!u) break; [20.5, 22.4].forEach(vt => ARROWS.push({ t0: vt + rr(0, 0.5), dur: 0.9 + rr(0, 0.3), x0: u.x0, z0: u.z0, x1: 238 + rr(-10, 20), z1: 15 + rr(-20, 20), h: 7, fire: false })); }
@@ -136,8 +136,8 @@ export const CAPS = [
 // camera theo cảnh: [t, pos, target]
 export const CAM = [
   [0, [-420, 65, -90], [180, 10, 10]], [9, [-120, 50, -60], [260, 10, 20]], [9.01, [510, 28, 115], [455, 12, 65]], [18, [485, 18, 85], [455, 12, 65]],
-  [18.01, [275, 24, 85], [220, 6, 15]], [26, [275, 24, 85], [220, 6, 15]], [26.01, [325, 10, 65], [260, 6, 15]], [34, [295, 8, 52], [260, 6, 15]],
-  [34.01, [338, 9, -14], [285, 3, 20]], [37.5, [305, 11, -6], [255, 4, 18]], [41, [250, 22, 40], [180, 12, 15]], [41.01, [240, 55, 135], [130, 10, 10]], [54, [140, 75, 145], [130, 10, 10]],
+  [18.01, [275, 24, 85], [220, 6, 15]], [26, [275, 24, 85], [220, 6, 15]], [26.01, [318, 4.5, -30], [286, 2.5, 12]], [33.5, [304, 4, -24], [284, 2.5, 8]],
+  [34, [304, 4, -24], [284, 2.5, 8]], [37.5, [300, 5, -24], [262, 9, 12]], [41, [250, 22, 40], [180, 12, 15]], [41.01, [240, 55, 135], [130, 10, 10]], [54, [140, 75, 145], [130, 10, 10]],
   [54.01, [162, 7, 214], [118, 3, 150]], [60, [112, 9, 148], [62, 3, 72]], [64, [74, 10, 98], [18, 3, 44]], [64.01, [-90, 95, -260], [-80, 10, 0]], [76, [-90, 95, -260], [-80, 10, 0]],
   [76.01, [-378, 47, 172], [-170, 10, 20]], [85, [-378, 47, 172], [-170, 10, 20]], [85.01, [-295, 11, 85], [-265, 6, 40]], [96, [-295, 11, 85], [-265, 6, 40]],
   [96.01, [65, 16, 105], [-150, 15, 0]], [103, [65, 16, 105], [-150, 15, 0]], [110, [280, 160, 240], [-120, 10, -20]]];

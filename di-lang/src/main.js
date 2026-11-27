@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as SU from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import A from './assets.gen.js';
 import { U, L, ARROWS, ST, T_END, WIND, A as AN, CAPS, CAM, fireT } from './sim.js';
 
@@ -111,20 +112,66 @@ const RED = new THREE.Color(1.25, 0.5, 0.42), BLUE = new THREE.Color(0.5, 0.72, 
 const FR = { Idle: 4, Walk: 12, Run: 12 }, HORSE_S = (() => { const b = new THREE.Box3().setFromObject(LIB.horse.scene), s = b.getSize(V3()); return 2.6 / Math.max(s.x, s.z) * 0.85; })();
 const SEAT = +(Q.get('seat') || 1.05);
 function bakeSoldier(key, tn) { const u = { root: new THREE.Group() }; u.obj = SU.clone(LIB[key].scene); u.root.add(u.obj); scene.add(u.root); u.mx = new THREE.AnimationMixer(u.obj); const out = {};
-  if (key === 'crossbow') { const xb = u.obj.getObjectByName('attach-righthand'); }
+  if (key === 'crossbow') { for (const n of ['attach-righthand', 'garment-quiver']) { const o = u.obj.getObjectByName(n); if (o) o.visible = false; } const bw = new THREE.Group(), bi = SU.clone(LIB.bow.scene); bw.add(bi); bonesOf(u.obj).Spine2.add(bw); bw.position.set(...BOW_BACK.p); bw.rotation.set(...BOW_BACK.r); bw.scale.setScalar(0.92); bi.position.copy(bowC).negate(); }
   for (const k in FR) { const c = clipOf(key, k), geos = []; for (let f = 0; f < FR[k]; f++) { poseAt(u.mx, c, c.duration * f / FR[k]); u.root.updateMatrixWorld(true); geos.push(bakeGeo([u.root], tn)); } out[k] = { geos, dur: c.duration }; }
   scene.remove(u.root); return out; }
 function bakeCav(tn) { const h = { root: new THREE.Group() }; h.obj = SU.clone(LIB.horse.scene); h.obj.scale.setScalar(HORSE_S); h.root.add(h.obj); h.mx = new THREE.AnimationMixer(h.obj);
   const r = { root: new THREE.Group() }; r.obj = SU.clone(LIB.spear.scene); r.obj.position.set(0, SEAT, -0.08); r.root.add(r.obj); h.root.add(r.root); scene.add(h.root); r.mx = new THREE.AnimationMixer(r.obj); poseAt(r.mx, clipOf('spear', 'Idle'), 0.3); const out = {};
   for (const k in FR) { const c = clipOf('horse', k), geos = []; for (let f = 0; f < FR[k]; f++) { poseAt(h.mx, c, c.duration * f / FR[k]); h.root.updateMatrixWorld(true); geos.push(bakeGeo([h.root], tn)); } out[k] = { geos, dur: c.duration }; }
   scene.remove(h.root); return out; }
+
+// ---------- cung thủ: cung thật, kéo dây, lắp tên lửa, thả (IK hai tay) ----------
+LIB.bow.scene.traverse(m => { if (!m.isMesh) return; const g = m.geometry, pos = g.attributes.position; if (!g.index) return; const ix = g.index.array, keep = [], col = g.attributes.color;   // bỏ dây tĩnh của mô hình cung (sẽ vẽ dây động)
+  for (let i = 0; i < ix.length; i += 3) { let str = true, lo = true, hi = true; for (let k = 0; k < 3; k++) { const v = ix[i + k], y = pos.getY(v); if (!col || col.getZ(v) <= col.getX(v)) str = false; if (y >= 0.2) lo = false; if (y <= 1.25) hi = false; } if (lo || hi) str = false; if (!str) keep.push(ix[i], ix[i + 1], ix[i + 2]); }
+  g.setIndex(keep); });
+const GRIP_Y = 0.68, BOW_TOP = 1.454, TIP_X = 0.115, BOW_S = 0.96, BOW_BACK = { p: [0, -0.3, -0.2], r: [0, PI, 0.9] }, bowC = new THREE.Box3().setFromObject(LIB.bow.scene).getCenter(new THREE.Vector3());
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _p1 = V3(), _p2 = V3(), _p3 = V3(), _p4 = V3(), _mm = new THREE.Matrix4(), UPV = V3(0, 1, 0);
+function setWorldQuat(bone, q) { bone.parent.getWorldQuaternion(_qa); bone.quaternion.copy(_qa.invert().multiply(q)); bone.updateMatrixWorld(true); }
+const basisQuat = (c1, c2, c3) => { _mm.makeBasis(c1, c2, c3); return new THREE.Quaternion().setFromRotationMatrix(_mm); };
+function ikArm(upper, lower, hand, target, pole, l1, l2) {
+  const S = upper.getWorldPosition(_p1.clone()), E0 = lower.getWorldPosition(_p2.clone()), to = target.clone().sub(S); let d = to.length(); const u = to.divideScalar(d || 1);
+  d = clamp(d, Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.998); const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  const pv = pole.clone().sub(u.clone().multiplyScalar(pole.dot(u))); if (pv.lengthSq() < 1e-6) pv.set(0, -1, 0); pv.normalize();
+  const E = S.clone().addScaledVector(u, a).addScaledVector(pv, h), T = S.clone().addScaledVector(u, d);
+  let q = new THREE.Quaternion().setFromUnitVectors(E0.sub(S).normalize(), E.clone().sub(S).normalize()); upper.getWorldQuaternion(_qb); setWorldQuat(upper, q.multiply(_qb));
+  const E1 = lower.getWorldPosition(_p3.clone()), H1 = hand.getWorldPosition(_p4.clone()); q = new THREE.Quaternion().setFromUnitVectors(H1.sub(E1).normalize(), T.clone().sub(E1).normalize()); lower.getWorldQuaternion(_qb); setWorldQuat(lower, q.multiply(_qb));
+}
+const bonesOf = o => { const b = {}; o.traverse(x => { if (x.isBone) b[x.name] = x; }); return b; };
+function colBox(parts, w, h, d, pos, col, rz = 0) { const g = new THREE.BoxGeometry(w, h, d); if (rz) g.rotateZ(rz); g.translate(...pos); g.deleteAttribute('uv'); const c = new THREE.Color(col), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); parts.push(g.index ? g.toNonIndexed() : g); }
+const ARROW_L = 0.85, ARROW_GEO = (() => { const p = []; colBox(p, 0.02, 0.02, 0.80, [0, 0, 0.40], 0x7a5532); colBox(p, 0.03, 0.012, 0.05, [0, 0, 0.825], 0xff9a30); colBox(p, 0.004, 0.046, 0.12, [0, 0, 0.075], 0xf6f0e0); colBox(p, 0.004, 0.046, 0.12, [0, 0, 0.075], 0xf6f0e0, PI / 2); return mergeGeometries(p); })();
+const arrowMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), strMat = new THREE.MeshStandardMaterial({ color: 0xcfc6ae, roughness: 0.8 });
+// 14 khung: 0-9 nâng cung và kéo dây (có tên), 10 thả, 11 theo đà, 12-13 hạ cung
+const AIM_N = 14, AIM_EL = 0.7, aimSpec = i => { const sm1 = u => u * u * (3 - 2 * u); if (i <= 9) return { el: lerp(-0.2, AIM_EL, sm1(clamp(i / 4))), draw: sm1(clamp((i - 1) / 8)), arrow: true, slip: 0 }; if (i === 10) return { el: AIM_EL, draw: 0, arrow: false, slip: 0.1 }; if (i === 11) return { el: AIM_EL * 0.9, draw: 0, arrow: false, slip: 0.16 }; return { el: i === 12 ? 0.35 : 0.0, draw: 0, arrow: false, slip: 0.1 }; };
+function bakeAim(tn) {
+  const u = { root: new THREE.Group() }; u.obj = SU.clone(LIB.crossbow.scene); u.root.add(u.obj); scene.add(u.root); u.mx = new THREE.AnimationMixer(u.obj); u.bone = bonesOf(u.obj);
+  for (const n of ['attach-righthand', 'garment-quiver']) { const o = u.obj.getObjectByName(n); if (o) o.visible = false; }
+  const idle = clipOf('crossbow', 'Idle'); poseAt(u.mx, idle, 0.3); u.root.rotation.set(0, -PI / 2, 0); u.root.updateMatrixWorld(true);
+  const wp = n => u.bone[n].getWorldPosition(V3()); u.lenL = [wp('LeftArm').distanceTo(wp('LeftForeArm')), wp('LeftForeArm').distanceTo(wp('LeftHand'))]; u.lenR = [wp('RightArm').distanceTo(wp('RightForeArm')), wp('RightForeArm').distanceTo(wp('RightHand'))];
+  const hn = u.bone.Head.getWorldQuaternion(new THREE.Quaternion()), nn = u.bone.Neck.getWorldQuaternion(new THREE.Quaternion());
+  const bowG = new THREE.Group(), bowIn = SU.clone(LIB.bow.scene); bowG.add(bowIn); bowIn.position.set(0, -GRIP_Y, 0); bowG.scale.setScalar(BOW_S); scene.add(bowG);
+  const seg = () => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 1, 4), strMat); scene.add(m); return m; }, s1 = seg(), s2 = seg(), arr = new THREE.Mesh(ARROW_GEO, arrowMat); scene.add(arr);
+  const segTo = (m, a, b) => { m.position.copy(a).add(b).multiplyScalar(0.5); m.scale.set(1, Math.max(1e-4, a.distanceTo(b)), 1); m.quaternion.setFromUnitVectors(V3(0, 1, 0), b.clone().sub(a).normalize()); m.updateMatrixWorld(true); };
+  const geos = [], tips = [];
+  for (let f = 0; f < AIM_N; f++) { const S = aimSpec(f); poseAt(u.mx, idle, 0.3); u.root.updateMatrixWorld(true);
+    setWorldQuat(u.bone.Neck, new THREE.Quaternion().setFromAxisAngle(UPV, PI / 2 * 0.4).multiply(nn)); setWorldQuat(u.bone.Head, new THREE.Quaternion().setFromAxisAngle(UPV, PI / 2).multiply(hn)); u.obj.updateMatrixWorld(true);
+    const F = V3(0, Math.sin(S.el), Math.cos(S.el)), H = wp('Head'), anchor = H.clone().add(V3(-0.07, -0.07, 0.02)), WL = anchor.clone().addScaledVector(F, 0.66 - 0.04 * (1 - S.draw));
+    const N = WL.clone().addScaledVector(F, -0.17).lerp(anchor, S.draw).addScaledVector(F, -S.slip);
+    ikArm(u.bone.LeftArm, u.bone.LeftForeArm, u.bone.LeftHand, WL, V3(0.4, -0.3, 0.2), u.lenL[0], u.lenL[1]); ikArm(u.bone.RightArm, u.bone.RightForeArm, u.bone.RightHand, N, V3(-0.2, 0.25, -1), u.lenR[0], u.lenR[1]); u.obj.updateMatrixWorld(true);
+    const top = UPV.clone().addScaledVector(F, -UPV.dot(F)).normalize(), c1 = F.clone().negate(), bq = basisQuat(c1, top, new THREE.Vector3().crossVectors(c1, top)); bowG.position.copy(WL); bowG.quaternion.copy(bq); bowG.updateMatrixWorld(true);
+    const Lw = v => WL.clone().add(v.clone().multiplyScalar(BOW_S).applyQuaternion(bq)), tA = Lw(V3(TIP_X, BOW_TOP - GRIP_Y, 0)), tB = Lw(V3(TIP_X, -GRIP_Y, 0)); segTo(s1, tA, N); segTo(s2, N, tB);
+    arr.visible = S.arrow; if (S.arrow) { arr.position.copy(N); arr.quaternion.setFromUnitVectors(V3(0, 0, 1), F); arr.updateMatrixWorld(true); tips.push(N.clone().addScaledVector(F, ARROW_L).toArray()); } else tips.push(null);
+    geos.push(bakeGeo([u.root, bowG, s1, s2, arr], tn)); }
+  scene.remove(u.root, bowG, s1, s2, arr); return { geos, tips };
+}
+
 function bakeHorseOnly() { const h = { root: new THREE.Group() }; h.obj = SU.clone(LIB.horse.scene); h.obj.scale.setScalar(HORSE_S); h.root.add(h.obj); scene.add(h.root); h.mx = new THREE.AnimationMixer(h.obj); const out = {};
   for (const k of ['Idle', 'Run']) { const c = clipOf('horse', k), geos = []; for (let f = 0; f < FR[k]; f++) { poseAt(h.mx, c, c.duration * f / FR[k]); h.root.updateMatrixWorld(true); geos.push(bakeGeo([h.root], null)); } out[k] = { pool: new Pool(geos, L.ox.length * 2 + 2), dur: c.duration, n: geos.length }; }
   scene.remove(h.root); return out; }
 say('nướng tư thế…'); await new Promise(r => setTimeout(r, 30));
 const HP = bakeHorseOnly();
 const cnt = (s, t) => U.filter(u => u.side === s && u.type === t).length, POOLS = [0, 1].map(s => { const sp = bakeSoldier('spear', SIDE_TINT[s]), ar = bakeSoldier('crossbow', SIDE_TINT[s]), cv = bakeCav(SIDE_TINT[s]), mk = (set, n) => { const o = {}; for (const k in set) o[k] = { pool: new Pool(set[k].geos, n + 2), dur: set[k].dur, n: set[k].geos.length }; return o; };
-  return { spear: mk(sp, cnt(s, 'spear')), bow: mk(ar, cnt(s, 'bow')), cav: mk(cv, cnt(s, 'cav')) }; });
+  const ai = bakeAim(SIDE_TINT[s]), bowSet = mk(ar, cnt(s, 'bow')); bowSet.Aim = { pool: new Pool(ai.geos, cnt(s, 'bow') + 2), dur: 1, n: AIM_N, tips: ai.tips };
+  return { spear: mk(sp, cnt(s, 'spear')), bow: bowSet, cav: mk(cv, cnt(s, 'cav')) }; });
 const ALLP = POOLS.flatMap(p => Object.values(p).flatMap(o => Object.values(o).map(x => x.pool)));
 
 // ---------- hạt: lửa / khói / tàn / tên lửa ----------
@@ -171,7 +218,7 @@ const arrowOrder = ARROWS.slice().sort((a, b) => a.t0 - b.t0);
 function updArrows(t) { const ln = arrowLines; ln.k = 0;
   for (const a of arrowOrder) { if (a.t0 > t) break; const u = (t - a.t0) / a.dur; if (u < 0 || u > 1) continue;
     const at = w => { const x = lerp(a.x0, a.x1, w), z = lerp(a.z0, a.z1, w); return [x, lerp(a.y0, a.y1, w) + 1.6 + 4 * a.h * w * (1 - w), z]; }, p = at(u);
-    if (a.fire) { for (let k = 0; k < 6; k++) { const q = at(Math.max(0, u - k * 0.018)); ARW.add(q[0], q[1], q[2], k ? 2.2 - k * 0.25 : 3, 1, 0.55 - k * 0.05, 0.12, 1 - k * 0.15); } }
+    if (a.fire) { for (let k = 0; k < 10; k++) { const q = at(Math.max(0, u - k * 0.016)); ARW.add(q[0], q[1], q[2], k ? 3.4 - k * 0.28 : 5, 1, 0.6 - k * 0.05, 0.14, 1 - k * 0.1); } }
     else if (ln.k < ln.n) { const q = at(Math.max(0, u - 0.03)), i = ln.k++ * 6; ln.pos.set([p[0], p[1], p[2], q[0], q[1], q[2]], i); } }
   ln.g.setDrawRange(0, ln.k * 2); ln.g.attributes.position.needsUpdate = true; }
 
@@ -188,14 +235,16 @@ function updUnits(t) { for (const p of ALLP) p.begin(); const col = WHITE; let s
     // quay thân mượt (yaw ghi nhớ theo hướng đi gần nhất)
     let anim = 'Idle', rate = 1, lunge = 0, pitch = 0, lift = 0, roll = 0, st = dead ? ST.DEAD : s.st;
     if (st === ST.WALK) { anim = 'Walk'; rate = clamp(sp / (u.type === 'cav' ? 3.5 : 1.8), 0.6, 1.6); } else if (st === ST.RUN) { anim = 'Run'; rate = clamp(sp / (u.type === 'cav' ? 11.5 : 5.5), 0.6, 1.5); }
-    else if (st === ST.ATK) { if (sp > 1.5) { anim = 'Run'; } if (u.type === 'bow') { const ag = t - s.t0; pitch = -0.1 + 0.12 * Math.max(0, 1 - ag * 5); if (ag < 0.3) ARW.add(s.x + Math.sin(yaw) * 0.9, y + 1.45, s.z + Math.cos(yaw) * 0.9, 3.2 * (1 - ag / 0.3), 1, 0.7, 0.25, 1 - ag / 0.3); } else { lunge = 0.35 * Math.max(0, Math.sin((t + off * 3) * 7)); pitch = 0.18 * Math.sin((t + off * 3) * 7) + 0.1; } }
-    else if (st === ST.AIM) { pitch = -0.22; }
+    else if (st === ST.ATK) { if (sp > 1.5) { anim = 'Run'; } if (u.type === 'bow') { pitch = 0; } else { lunge = 0.35 * Math.max(0, Math.sin((t + off * 3) * 7)); pitch = 0.18 * Math.sin((t + off * 3) * 7) + 0.1; } }
+    else if (st === ST.AIM) { pitch = 0; }
+    let aimF = -1; if (u.type === 'bow' && !dead && u.vols && (st === ST.AIM || st === ST.ATK)) { for (const vt of u.vols) { const dt = t - vt; if (dt >= -1.8 && dt < 0.7) { aimF = dt < 0 ? Math.min(9, Math.floor((dt + 1.8) / 1.8 * 10)) : dt < 0.1 ? 10 : dt < 0.3 ? 11 : dt < 0.5 ? 12 : 13; break; } } if (aimF < 0) aimF = 0; anim = 'Aim'; }
     let mat;
     if (dead) { const k = clamp((t - u.dead) / 0.7), kk = k * k * (3 - 2 * k); if (u.type === 'cav') mat = matr(s.x, y - 0.1 * kk, s.z, yaw, 1, 1, 0, kk * 1.45); else mat = matr(s.x, y + 0.12 * kk, s.z, yaw, 1, 1, -kk * 1.5 - 0.0, 0); anim = 'Idle'; }
     else mat = matr(s.x + Math.sin(yaw) * lunge * 0.5, y + lift, s.z + Math.cos(yaw) * lunge * 0.5, yaw, 1, 1, pitch, roll);
-    const oo = P[anim], fr = dead ? 0 : Math.floor((((t * rate / oo.dur + off) % 1) + 1) % 1 * oo.n) % oo.n;
+    const oo = P[anim], fr = aimF >= 0 ? aimF : dead ? 0 : Math.floor((((t * rate / oo.dur + off) % 1) + 1) % 1 * oo.n) % oo.n;
     let c = col; if (dead) { const k = clamp((t - u.dead) / 6); _C.setRGB(1 - 0.55 * k, 1 - 0.55 * k, 1 - 0.55 * k); c = _C; } else { const bt = t - fireT(s.x, s.z); if (u.side === 0 && bt > 0 && bt < 6 && ST.RUN === st) { _C.setRGB(1, 0.75, 0.6); c = _C; } }
     if (u.torch && !dead && t > 39 && t < 100 && (st === ST.RUN || st === ST.ATK || st === ST.WALK)) ARW.add(s.x + Math.sin(yaw + 0.9) * 0.55, y + 1.75, s.z + Math.cos(yaw + 0.9) * 0.55, 2.4 + Math.sin(t * 14 + u.id) * 0.5, 1, 0.55, 0.12, 0.95);
+    if (aimF >= 0 && oo.tips[aimF]) { const tp = oo.tips[aimF], cy = Math.cos(yaw), sy = Math.sin(yaw); ARW.add(s.x + tp[0] * cy + tp[2] * sy, y + tp[1], s.z - tp[0] * sy + tp[2] * cy, 2.0 + Math.sin(t * 30 + u.id) * 0.4, 1, 0.55, 0.12, 0.9); }
     oo.pool.add(fr, mat, c); }
   for (const p of ALLP) p.end(); SHU.textContent = sa; WUE.textContent = wa; return [sa, wa]; }
 

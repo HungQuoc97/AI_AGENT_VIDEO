@@ -20,10 +20,16 @@ export const L = { tents: [], carts: [], chariots: [], drums: [], banners: [], t
 const put = (arr, o) => (arr.push(o), o);
 for (const c of CAMPS) { const [nm, [cx, cz], w, d, nt, nc] = c, placed = [];
   put(L.tents, { x: cx, z: cz, rot: 0, big: true, camp: nm, side: 0 });
-  for (let k = 0, tries = 0; k < nt && tries < 500; tries++) { const x = cx + rr(-w / 2 + 4, w / 2 - 4), z = cz + rr(-d / 2 + 4, d / 2 - 4); if (dist(x, z, cx, cz) < 9 || placed.some(p => dist(x, z, p[0], p[1]) < 8)) continue; placed.push([x, z]); put(L.tents, { x, z, rot: rr(0, 6.28), camp: nm, side: 0 }); k++; }
+  for (let k = 0, tries = 0; k < Math.round(nt * 1.7) && tries < 900; tries++) { const x = cx + rr(-w / 2 + 3, w / 2 - 3), z = cz + rr(-d / 2 + 3, d / 2 - 3); if (dist(x, z, cx, cz) < 9 || placed.some(p => dist(x, z, p[0], p[1]) < 7)) continue; placed.push([x, z]); put(L.tents, { x, z, rot: rr(0, 6.28), camp: nm, side: 0 }); k++; }
   for (let k = 0; k < nc; k++) put(L.carts, { x: cx + rr(-w / 2, w / 2), z: cz + (k % 2 ? 1 : -1) * rr(d / 2 - 4, d / 2 + 6), rot: rr(0, 6.28), side: 0 });
   for (let k = 0; k < 1; k++) put(L.drums, { x: cx + rr(-8, 8), z: cz + rr(-8, 8), side: 0 });
   for (let k = 0; k < 4; k++) put(L.banners, { x: cx + (k < 2 ? -1 : 1) * w / 2, z: cz + (k % 2 ? 1 : -1) * d / 2, side: 0, ph: R() * 6 }); }
+// trại phụ: 14 doanh trại nhỏ xen giữa các trại chính, nằm trong rừng (cùng tiến trình cháy theo vị trí)
+export const SUB = []; for (let k = 0; k < 14; k++) { const cx = 235 - k * 53 + rr(-8, 8), cz = 15 + (k % 2 ? 1 : -1) * rr(52, 78), w = rr(34, 46), d = rr(28, 38); SUB.push(['S' + k, [cx, cz], w, d]); const placed = [];
+  put(L.tents, { x: cx, z: cz, rot: 0, big: true, camp: 'S' + k, side: 0 });
+  for (let n = 0, tries = 0; n < 7 && tries < 300; tries++) { const x = cx + rr(-w / 2 + 3, w / 2 - 3), z = cz + rr(-d / 2 + 3, d / 2 - 3); if (dist(x, z, cx, cz) < 8 || placed.some(p => dist(x, z, p[0], p[1]) < 7)) continue; placed.push([x, z]); put(L.tents, { x, z, rot: rr(0, 6.28), camp: 'S' + k, side: 0 }); n++; }
+  for (let n = 0; n < 2; n++) put(L.carts, { x: cx + rr(-w / 2, w / 2), z: cz + (n ? 1 : -1) * (d / 2 + 3), rot: rr(0, 6.28), side: 0 });
+  for (let n = 0; n < 2; n++) put(L.banners, { x: cx + (n ? 1 : -1) * w / 2, z: cz - d / 2, side: 0, ph: R() * 6 }); }
 // Thục: 50 lều lính + 6 lều chỉ huy (đã có), 22 xe lương, 6 trống; thêm cờ tới 26, chiến xa 14 (chắn cửa trại)
 while (L.banners.length < 26) { const c = CAMPS[ri(0, 5)]; put(L.banners, { x: c[1][0] + rr(-c[2] / 2, c[2] / 2), z: c[1][1] + rr(-c[3] / 2, c[3] / 2), side: 0, ph: R() * 6 }); }
 for (const [x, z, n] of [[A.C1[0] + 38, A.C1[1], 3], [A.C5[0], A.C5[1] + 45, 4], [A.C6[0] + 30, A.C6[1] + 45, 3], [A.REAR[0], A.REAR[1], 4]]) for (let k = 0; k < n; k++) put(L.chariots, { x: x + (k - (n - 1) / 2) * 7, z: z + rr(-2, 2), rot: 1.57, side: 0 });
@@ -35,8 +41,8 @@ for (const [x, z, n] of [[A.C1[0] + 38, A.C1[1], 3], [A.C5[0], A.C5[1] + 45, 4],
   for (let k = 0; k < 8; k++) put(L.chariots, { x: cx - 70 + rr(-5, 5), z: cz - 40 + k * 11, rot: -1.57, side: 1 });
   for (let k = 0; k < 16; k++) put(L.banners, { x: cx + rr(-60, 60), z: cz + rr(-50, 50), side: 1, ph: R() * 6 }); }
 // rừng thông/du/tre quanh các trại (vật dẫn lửa)
-for (let k = 0, tries = 0; k < 320 && tries < 4000; tries++) { const x = rr(-450, 250), z = rr(-140, 160); if (CAMPS.some(c => inRect(x, z, c, 3))) continue; put(L.trees, { x, z, kind: R() < 0.5 ? 0 : 1, s: rr(0.8, 1.3), rot: rr(0, 6.28) }); k++; }
-for (let k = 0; k < 40; k++) put(L.trees, { x: rr(-450, 250), z: rr(-160, -100), kind: 2, s: rr(0.8, 1.3), rot: rr(0, 6.28) });
+for (let k = 0, tries = 0; k < 1900 && tries < 20000; tries++) { const x = rr(-480, 280), z = rr(-150, 175); if (CAMPS.some(c => inRect(x, z, c, 2)) || SUB.some(c => inRect(x, z, c, 2))) continue; put(L.trees, { x, z, kind: R() < 0.5 ? 0 : 1, s: rr(0.8, 1.3), rot: rr(0, 6.28) }); k++; }
+for (let k = 0; k < 110; k++) put(L.trees, { x: rr(-480, 280), z: rr(-165, -100), kind: 2, s: rr(0.8, 1.3), rot: rr(0, 6.28) });
 for (let k = 0; k < 10; k++) put(L.peaks, { x: -560 + k * 125 + rr(-30, 30), z: rr(235, 330), s: rr(0.8, 1.5), rot: rr(0, 6.28) });
 for (let k = 0; k < 8; k++) put(L.peaks, { x: -500 + k * 150 + rr(-30, 30), z: rr(-340, -300), s: rr(0.8, 1.3), rot: rr(0, 6.28) });
 put(L.peaks, { x: A.MAAN[0] - 30, z: A.MAAN[1] + 70, s: 1.4, rot: 1 });
@@ -46,6 +52,9 @@ for (const o of L.chariots) if (o.side === 0 && Math.abs(o.x - A.REAR[0]) < 20) 
 for (let k = 0; k < 8; k++) put(L.boats, { side: 0, tr: [[0, A.SHU_NAVY[0] + (k - 3.5) * 14, A.SHU_NAVY[1] + (k % 2) * 8, 0], [T_END, A.SHU_NAVY[0] + (k - 3.5) * 14, A.SHU_NAVY[1] + (k % 2) * 8, 0]], yaw: 0 });
 for (let k = 0; k < 10; k++) { const z = A.WU_NAVY0[1] + (k % 3) * 9 - 9, x0 = A.WU_NAVY0[0] + k * 10; put(L.boats, { side: 1, tr: [[0, x0, z, 0], [30 + k * 1.5, x0, z, 1], [100, A.WU_NAVY1[0] + k * 14, z, 0], [T_END, A.WU_NAVY1[0] + k * 14, z, 0]], yaw: -1.57 }); }
 
+// hỏa ngưu: 14 xe bò chở cỏ khô, châm lửa ở t≈33, lao qua tuyến cung vào C1/C2 (t=34→41), cháy tại chỗ
+L.ox = []; for (let k = 0; k < 14; k++) { const z0 = 25 + (k - 6.5) * 6, tx = k < 9 ? 205 + rr(-22, 20) : 125 + rr(-18, 18), tz = (k < 9 ? 15 : 20) + rr(-24, 24), tg = 33 + k * 0.25, sp = 9 + rr(0, 2), x0 = 345, dd = Math.sqrt((x0 - tx) ** 2 + (z0 - tz) ** 2);
+  put(L.ox, { x: x0, z: z0, h: 4.5, ign: 33.2, burn: 48, tr: [[0, x0, z0], [tg, x0, z0], [tg + dd / sp, tx, tz], [T_END, tx, tz]] }); }
 // ---------- quân ----------
 export const U = []; export const ARROWS = [];
 class B { constructor(side, type, x, z, camp = -1) { this.id = U.length; this.side = side; this.type = type; this.camp = camp; this.t = 0; this.x = x; this.z = z; this.tr = []; this.dead = 1e9; this.face = side ? Math.PI * 1.5 : Math.PI / 2; U.push(this); }
@@ -79,12 +88,13 @@ for (const u of rear) { u.hold(u.t); u.move(A.REAR[0] + rr(-6, 6), A.REAR[1] + r
 const probe = []; for (let k = 0; k < 50; k++) { const u = new B(1, 'spear', 330 + rr(-14, 14), 25 + rr(-14, 14)); u.hold(18 + rr(0, 1.5)); u.move(236 + rr(-3, 6), 15 + rr(-20, 20), 5.5, ST.RUN); u.hold(21 + rr(0, 1), ST.ATK); u.move(310 + rr(-10, 10), 25 + rr(-14, 14), 5.5, ST.RUN); if (k < 8) u.dead = 22 + rr(0, 2); u.hold(38.5, ST.IDLE); probe.push(u); }
 for (let k = 0; k < 170; k++) { const u = new B(1, 'spear', 315 + rr(-12, 12), 25 + rr(-30, 30)); u.hold(39 + rr(0, 2)); u.move(212 + rr(-18, 14), 15 + rr(-30, 30), 5.5, ST.RUN); u.hold(46 + rr(0, 2), ST.ATK); if (k < 14) u.dead = 43 + rr(0, 8);
   u.move(-10 - rr(0, 140), 25 + rr(-35, 35), 3.2, ST.WALK); }
+for (const u of U) if (u.side === 1 && u.type === 'spear' && u.id >= 50 + 380 + 120 + 60 && u.tr.length) u.torch = true;
 for (const u of probe) { u.hold(60); u.move(130 + rr(-30, 30), 25 + rr(-25, 25), 2.5, ST.WALK); }
 // cung thủ Ngô: dàn tuyến lúc 28–33, hỏa tiễn 34 & 37 (+các loạt tiếp theo), sau đó theo lửa tiến về tây
-const VOL = [34, 37];
-for (let k = 0; k < 130; k++) { const row = k % 3, col = Math.floor(k / 3), z = 20 + (col - 21.5) * 1.6, x = A.WU_LINE[0] + row * 2.6; const u = new B(1, 'bow', 405 + rr(0, 35), 30 + rr(-30, 30)); u.hold(28 + rr(0, 1.5)); u.move(x, z, 5.5, ST.RUN); u.hold(32.5, ST.IDLE, Math.PI * 1.5);
+const VOL = [34, 36.5, 39, 41.5];
+for (let k = 0; k < 130; k++) { const row = k % 3, col = Math.floor(k / 3), z = 20 + (col - 21.5) * 1.6, x = A.WU_LINE[0] + row * 2.6; const u = new B(1, 'bow', 330 + rr(0, 18), 30 + rr(-30, 30)); u.hold(22.5 + rr(0, 1)); u.move(x, z, 5.5, ST.RUN); u.hold(32.5, ST.IDLE, Math.PI * 1.5);
   VOL.forEach((vt, vi) => { const j = rr(-0.25, 0.25); u.hold(vt + j - 1.6, ST.AIM, Math.PI * 1.5); u.hold(vt + j + 0.7, ST.ATK); const tc = vi % 2 ? A.C2 : A.C1; ARROWS.push({ t0: vt + j, dur: 2.0 + rr(0, 0.4), x0: x, z0: z, x1: tc[0] + rr(-34, 34), z1: tc[1] + rr(-30, 30), h: 32 + rr(0, 10), fire: true }); });
-  u.hold(41, ST.AIM); u.move(120 + rr(-30, 80) + row * 3, z, 3.4, ST.WALK); }
+  u.hold(44, ST.AIM); u.move(120 + rr(-30, 80) + row * 3, z, 3.4, ST.WALK); }
 // Thục C1 bắn trả toán thăm dò (t≈20.5, 22.5)
 for (let k = 0; k < 30; k++) { const u = U.find(q => q.side === 0 && q.camp === 0 && q.type === 'bow' && !q._s && (q._s = 1)); if (!u) break; [20.5, 22.4].forEach(vt => ARROWS.push({ t0: vt + rr(0, 0.5), dur: 0.9 + rr(0, 0.3), x0: u.x0, z0: u.z0, x1: 238 + rr(-10, 20), z1: 15 + rr(-20, 20), h: 7, fire: false })); }
 // kỵ binh Ngô: ẩn ở khe núi, xuất kích t=54; 50 quét C3→C4→đoạn hậu, 30 vòng phía nam; 10 tướng/thân binh lên gò ăn mừng
@@ -118,7 +128,7 @@ export const CAPS = [
 export const CAM = [
   [0, [-420, 65, -90], [180, 10, 10]], [9, [-120, 50, -60], [260, 10, 20]], [9.01, [510, 28, 115], [455, 12, 65]], [18, [485, 18, 85], [455, 12, 65]],
   [18.01, [275, 24, 85], [220, 6, 15]], [26, [275, 24, 85], [220, 6, 15]], [27, [325, 10, 65], [260, 6, 15]], [34, [295, 8, 52], [260, 6, 15]],
-  [34.01, [315, 16, 45], [210, 12, 15]], [41, [250, 22, 40], [180, 12, 15]], [41.01, [240, 55, 135], [130, 10, 10]], [54, [140, 75, 145], [130, 10, 10]],
+  [34.01, [338, 9, -14], [285, 3, 20]], [37.5, [305, 11, -6], [255, 4, 18]], [41, [250, 22, 40], [180, 12, 15]], [41.01, [240, 55, 135], [130, 10, 10]], [54, [140, 75, 145], [130, 10, 10]],
   [54.01, [150, 9, 178], [100, 4, 110]], [64, [20, 14, 150], [-30, 4, 50]], [65, [-90, 95, -260], [-80, 10, 0]], [76, [-90, 95, -260], [-80, 10, 0]],
   [76.01, [-355, 48, 175], [-120, 12, 10]], [85, [-355, 48, 175], [-120, 12, 10]], [86, [-295, 11, 85], [-265, 6, 40]], [96, [-295, 11, 85], [-265, 6, 40]],
   [96.01, [65, 16, 105], [-150, 15, 0]], [103, [65, 16, 105], [-150, 15, 0]], [110, [280, 160, 240], [-120, 10, -20]]];

@@ -78,10 +78,12 @@ const sets = []; // {mesh, items, kind}
 const reg = (geo, items, kind) => { const mesh = mkInst(geo, items.length); sets.push({ mesh, items, kind }); return mesh; };
 reg(P.tent, L.tents.filter(o => !o.big), 'tent'); reg(P.ctent, L.tents.filter(o => o.big), 'tent'); reg(P.cart, L.carts, 'cart'); reg(P.chariot, L.chariots, 'cart'); reg(P.drum, L.drums, 'static'); reg(P.banner, L.banners, 'banner');
 for (let k = 0; k < 3; k++) reg(P.tree[k], L.trees.filter(o => o.kind === k), 'tree'); reg(P.peak, L.peaks, 'static');
-const boatMesh = mkInst(P.barge, L.boats.length);
-const flam = [...L.tents, ...L.carts, ...L.chariots, ...L.trees].filter(o => o.ign < 200); for (const o of flam) o.h = o.kind !== undefined ? [11, 9, 8][o.kind] * o.s : o.big ? 9 : o.rot !== undefined && L.chariots.includes(o) ? 3 : L.carts.includes(o) ? 2.4 : 3.2;
+const boatMesh = mkInst(P.barge, L.boats.length), oxMesh = mkInst(propGeo('oxcart', 6.5), L.ox.length);
+for (const o of L.ox) o.y = 0;
+const flam = [...L.tents, ...L.carts, ...L.chariots, ...L.trees, ...L.ox].filter(o => o.ign < 200); for (const o of flam) o.h = o.kind !== undefined ? [11, 9, 8][o.kind] * o.s : o.big ? 9 : o.rot !== undefined && L.chariots.includes(o) ? 3 : L.carts.includes(o) ? 2.4 : 3.2;
 for (const { items } of sets) for (const o of items) o.y = G(o.x, o.z);
 for (const o of flam) o.y = G(o.x, o.z);
+function oxPos(o, t) { const k = o.tr; let j = 0; while (j < k.length - 2 && k[j + 1][0] <= t) j++; const a = k[j], b = k[j + 1], u = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0])) : 0; o.x = lerp(a[1], b[1], u); o.z = lerp(a[2], b[2], u); o.y = G(o.x, o.z); o.mv = u > 0 && u < 1; o.yaw = Math.atan2(b[1] - a[1], b[2] - a[2]); }
 for (const a of ARROWS) { a.y0 = G(a.x0, a.z0); a.y1 = G(a.x1, a.z1); }
 function updProps(t) {
   for (const { mesh, items, kind } of sets) { items.forEach((o, i) => { const y = o.y, s = o.s || 1; let col = WHITE, sy = s, sw = 0;
@@ -89,6 +91,8 @@ function updProps(t) {
     if (o.ign !== undefined && o.ign < 200) { const b = clamp((t - o.ign) / (o.burn * 0.6)), done = clamp((t - o.ign - o.burn) / 8); if (b > 0) { _C.copy(WHITE).lerp(CHAR, b * 0.93); col = _C; } if (kind === 'tent' || kind === 'cart') sy = s * (1 - 0.65 * done); if (kind === 'tree') sy = s * (1 - 0.25 * done); }
     mesh.setMatrixAt(i, matr(o.x, y - 0.05, o.z, o.rot || 0, s, sy, 0, sw)); mesh.setColorAt(i, col); });
     mesh.count = items.length; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
+  L.ox.forEach((o, i) => { oxPos(o, t); const a = t - o.ign, b = clamp(a / 20); _C.copy(WHITE).lerp(CHAR, b * 0.9); oxMesh.setMatrixAt(i, matr(o.x, o.y + (o.mv ? Math.abs(Math.sin(t * 9 + i)) * 0.12 : 0), o.z, o.yaw + PI / 2 * 0, 1, 1 - 0.3 * clamp((a - o.burn) / 8), 0, o.mv ? Math.sin(t * 7 + i) * 0.04 : 0)); oxMesh.setColorAt(i, _C); });
+  oxMesh.count = L.ox.length; oxMesh.instanceMatrix.needsUpdate = true; oxMesh.instanceColor.needsUpdate = true;
   L.boats.forEach((b, i) => { const k = b.tr; let j = 0; while (j < k.length - 2 && k[j + 1][0] <= t) j++; const a = k[j], c = k[j + 1], u = c[0] > a[0] ? clamp((t - a[0]) / (c[0] - a[0])) : 0, x = lerp(a[1], c[1], u), z = lerp(a[2], c[2], u);
     boatMesh.setMatrixAt(i, matr(x, -1.2 + Math.sin(t * 1.3 + i) * 0.12, z, b.side ? PI / 2 : PI / 2 + 0.2, 1, 1, Math.sin(t * 1.1 + i) * 0.02, Math.sin(t * 0.9 + i * 2) * 0.03)); boatMesh.setColorAt(i, SIDEC[b.side]); });
   boatMesh.count = L.boats.length; boatMesh.instanceMatrix.needsUpdate = true; boatMesh.instanceColor.needsUpdate = true;
@@ -99,7 +103,7 @@ const RED = new THREE.Color(1.25, 0.5, 0.42), BLUE = new THREE.Color(0.5, 0.72, 
 const FR = { Idle: 4, Walk: 12, Run: 12 }, HORSE_S = (() => { const b = new THREE.Box3().setFromObject(LIB.horse.scene), s = b.getSize(V3()); return 2.6 / Math.max(s.x, s.z) * 0.85; })();
 const SEAT = +(Q.get('seat') || 1.05);
 function bakeSoldier(key, tn) { const u = { root: new THREE.Group() }; u.obj = SU.clone(LIB[key].scene); u.root.add(u.obj); scene.add(u.root); u.mx = new THREE.AnimationMixer(u.obj); const out = {};
-  if (key === 'crossbow') { const xb = u.obj.getObjectByName('attach-righthand'); if (xb) xb.visible = false; }
+  if (key === 'crossbow') { const xb = u.obj.getObjectByName('attach-righthand'); }
   for (const k in FR) { const c = clipOf(key, k), geos = []; for (let f = 0; f < FR[k]; f++) { poseAt(u.mx, c, c.duration * f / FR[k]); u.root.updateMatrixWorld(true); geos.push(bakeGeo([u.root], tn)); } out[k] = { geos, dur: c.duration }; }
   scene.remove(u.root); return out; }
 function bakeCav(tn) { const h = { root: new THREE.Group() }; h.obj = SU.clone(LIB.horse.scene); h.obj.scale.setScalar(HORSE_S); h.root.add(h.obj); h.mx = new THREE.AnimationMixer(h.obj);
@@ -117,17 +121,17 @@ const spriteMat = (additive, depthWrite = false) => new THREE.ShaderMaterial({ t
   fragmentShader: 'varying vec4 c;void main(){vec2 d=gl_PointCoord-.5;float r=length(d)*2.;if(r>1.)discard;float a=pow(1.-r,1.6);gl_FragColor=vec4(c.rgb,c.a*a);}' });
 function mkPts(n, additive) { const g = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), sz = new Float32Array(n), col = new Float32Array(n * 4); g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('size', new THREE.BufferAttribute(sz, 1).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color4', new THREE.BufferAttribute(col, 4).setUsage(THREE.DynamicDrawUsage));
   const m = new THREE.Points(g, spriteMat(additive)); m.frustumCulled = false; scene.add(m); return { m, g, pos, sz, col, n, k: 0, begin() { this.k = 0; }, add(x, y, z, s, r, gg, b, a) { if (this.k >= this.n) return; const i = this.k++; this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z; this.sz[i] = s; this.col.set([r, gg, b, a], i * 4); }, end() { for (let i = this.k; i < this.n; i++) this.sz[i] = 0; for (const a of ['position', 'size', 'color4']) this.g.attributes[a].needsUpdate = true; } }; }
-const FL = mkPts(9000, true), SMK = mkPts(5000, false), EMB = mkPts(2600, true), ARW = mkPts(3000, true);
+const FL = mkPts(26000, true), SMK = mkPts(14000, false), EMB = mkPts(2600, true), ARW = mkPts(3000, true);
 const arrowLines = (() => { const g = new THREE.BufferGeometry(), n = 700, pos = new Float32Array(n * 6); g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xd8c8a0, transparent: true, opacity: 0.8 })); m.frustumCulled = false; scene.add(m); return { m, g, pos, n, k: 0 }; })();
 const burnList = [];
 function updFire(t, gale) {
   burnList.length = 0; FL.begin(); SMK.begin(); EMB.begin();
   for (const o of flam) { const a = t - o.ign; if (a < 0 || a > o.burn + 30) continue; const env = a < 3 ? a / 3 : a < o.burn ? 1 : Math.max(0.0, 1 - (a - o.burn) / 8), smol = a > o.burn ? clamp(1 - (a - o.burn) / 30) * 0.35 : 0, I = Math.max(env, smol), big = o.kind !== undefined ? 1.2 : 1;
     if (env > 0.05) burnList.push(o);
-    const seed = (o.x * 7.1 + o.z * 3.3) | 0, nF = env > 0.05 ? (o.kind !== undefined ? 6 : 5) : 0;
+    const seed = (o.x * 7.1 + o.z * 3.3) | 0, nF = env > 0.05 ? (o.kind !== undefined ? 3 : 5) : 0;
     for (let j = 0; j < nF; j++) { const ph = (t * (0.9 + 0.5 * hash(seed, j)) + hash(seed + 5, j)) % 1, H = o.h * (0.3 + 0.3 * hash(seed, j + 9)) * env, x = o.x + (hash(seed, j + 20) - 0.5) * (o.kind !== undefined ? 4 : 3.4) + WIND[0] * ph * 2.5 * gale, z = o.z + (hash(seed, j + 30) - 0.5) * (o.kind !== undefined ? 4 : 3.4) + WIND[1] * ph * 2.5 * gale;
       FL.add(x, o.y + 0.8 + ph * H, z, (2.6 + 2.6 * hash(seed, j + 40)) * (1 - ph * 0.7) * env * big, 1, lerp(0.95, 0.25, ph), lerp(0.65, 0.04, ph), (1 - ph) * 0.7 * env); }
-    for (let j = 0; j < 3; j++) { const life = 5, ph = ((t / life) * (0.8 + 0.4 * hash(seed, j + 50)) + hash(seed + 9, j)) % 1, y = o.h * 0.6 + ph * (30 + 40 * gale / 3), d = ph * life * gale * 1.6;
+    for (let j = 0; j < (o.kind !== undefined ? 2 : 3); j++) { const life = 5, ph = ((t / life) * (0.8 + 0.4 * hash(seed, j + 50)) + hash(seed + 9, j)) % 1, y = o.h * 0.6 + ph * (30 + 40 * gale / 3), d = ph * life * gale * 1.6;
       SMK.add(o.x + WIND[0] * d + (hash(seed, j + 60) - 0.5) * 3, o.y + y, o.z + WIND[1] * d + (hash(seed, j + 70) - 0.5) * 3, (6 + ph * 22) * (0.6 + 0.4 * I), 0.16, 0.14, 0.13, (1 - ph) * 0.5 * I); } }
   const nb = burnList.length; if (nb) for (let i = 0; i < 2400; i++) { const o = burnList[(i * 7919) % nb], age = (t * 0.3 + hash(i, 3)) % 1, life = 7, d = age * life * gale; if (!o) continue;
     EMB.add(o.x + WIND[0] * d * 1.4 + Math.sin(t * 1.3 + i) * 3, o.y + 2 + age * (20 + 40 * hash(i, 5)), o.z + WIND[1] * d * 1.4 + Math.cos(t * 1.1 + i * 2) * 3, 1.0 + hash(i, 8) * 1.2, 1, 0.55, 0.15, (1 - age) * (0.5 + 0.5 * Math.sin(t * 9 + i))); }
@@ -137,12 +141,12 @@ function updFire(t, gale) {
   return nb;
 }
 const arrowOrder = ARROWS.slice().sort((a, b) => a.t0 - b.t0);
-function updArrows(t) { ARW.begin(); const ln = arrowLines; ln.k = 0;
+function updArrows(t) { const ln = arrowLines; ln.k = 0;
   for (const a of arrowOrder) { if (a.t0 > t) break; const u = (t - a.t0) / a.dur; if (u < 0 || u > 1) continue;
     const at = w => { const x = lerp(a.x0, a.x1, w), z = lerp(a.z0, a.z1, w); return [x, lerp(a.y0, a.y1, w) + 1.6 + 4 * a.h * w * (1 - w), z]; }, p = at(u);
     if (a.fire) { for (let k = 0; k < 6; k++) { const q = at(Math.max(0, u - k * 0.018)); ARW.add(q[0], q[1], q[2], k ? 2.2 - k * 0.25 : 3, 1, 0.55 - k * 0.05, 0.12, 1 - k * 0.15); } }
     else if (ln.k < ln.n) { const q = at(Math.max(0, u - 0.03)), i = ln.k++ * 6; ln.pos.set([p[0], p[1], p[2], q[0], q[1], q[2]], i); } }
-  ARW.end(); ln.g.setDrawRange(0, ln.k * 2); ln.g.attributes.position.needsUpdate = true; }
+  ln.g.setDrawRange(0, ln.k * 2); ln.g.attributes.position.needsUpdate = true; }
 
 // ---------- quân ----------
 const hash01 = id => hash(id, 7);
@@ -157,13 +161,14 @@ function updUnits(t) { for (const p of ALLP) p.begin(); const col = WHITE; let s
     // quay thân mượt (yaw ghi nhớ theo hướng đi gần nhất)
     let anim = 'Idle', rate = 1, lunge = 0, pitch = 0, lift = 0, roll = 0, st = dead ? ST.DEAD : s.st;
     if (st === ST.WALK) { anim = 'Walk'; rate = clamp(sp / (u.type === 'cav' ? 3.5 : 1.8), 0.6, 1.6); } else if (st === ST.RUN) { anim = 'Run'; rate = clamp(sp / (u.type === 'cav' ? 11.5 : 5.5), 0.6, 1.5); }
-    else if (st === ST.ATK) { if (sp > 1.5) { anim = 'Run'; } lunge = 0.35 * Math.max(0, Math.sin((t + off * 3) * 7)); pitch = 0.18 * Math.sin((t + off * 3) * 7) + 0.1; }
-    else if (st === ST.AIM) { pitch = -0.06; }
+    else if (st === ST.ATK) { if (sp > 1.5) { anim = 'Run'; } if (u.type === 'bow') { const ag = t - s.t0; pitch = -0.1 + 0.12 * Math.max(0, 1 - ag * 5); if (ag < 0.3) ARW.add(s.x + Math.sin(yaw) * 0.9, y + 1.45, s.z + Math.cos(yaw) * 0.9, 3.2 * (1 - ag / 0.3), 1, 0.7, 0.25, 1 - ag / 0.3); } else { lunge = 0.35 * Math.max(0, Math.sin((t + off * 3) * 7)); pitch = 0.18 * Math.sin((t + off * 3) * 7) + 0.1; } }
+    else if (st === ST.AIM) { pitch = -0.22; }
     let mat;
     if (dead) { const k = clamp((t - u.dead) / 0.7), kk = k * k * (3 - 2 * k); if (u.type === 'cav') mat = matr(s.x, y - 0.1 * kk, s.z, yaw, 1, 1, 0, kk * 1.45); else mat = matr(s.x, y + 0.12 * kk, s.z, yaw, 1, 1, -kk * 1.5 - 0.0, 0); anim = 'Idle'; }
     else mat = matr(s.x + Math.sin(yaw) * lunge * 0.5, y + lift, s.z + Math.cos(yaw) * lunge * 0.5, yaw, 1, 1, pitch, roll);
     const oo = P[anim], fr = dead ? 0 : Math.floor((((t * rate / oo.dur + off) % 1) + 1) % 1 * oo.n) % oo.n;
     let c = col; if (dead) { const k = clamp((t - u.dead) / 6); _C.setRGB(1 - 0.55 * k, 1 - 0.55 * k, 1 - 0.55 * k); c = _C; } else { const bt = t - fireT(s.x, s.z); if (u.side === 0 && bt > 0 && bt < 6 && ST.RUN === st) { _C.setRGB(1, 0.75, 0.6); c = _C; } }
+    if (u.torch && !dead && t > 39 && t < 75 && (st === ST.RUN || st === ST.ATK || st === ST.WALK)) ARW.add(s.x + Math.sin(yaw + 0.9) * 0.55, y + 1.75, s.z + Math.cos(yaw + 0.9) * 0.55, 2.4 + Math.sin(t * 14 + u.id) * 0.5, 1, 0.55, 0.12, 0.95);
     oo.pool.add(fr, mat, c); }
   for (const p of ALLP) p.end(); SHU.textContent = sa; WUE.textContent = wa; return [sa, wa]; }
 
@@ -187,7 +192,7 @@ let T = +(Q.get('t') || 0), playing = !Q.has('t') && !CAPM, speed = 1, free = fa
 function render(t) { const gale = updEnv(t, burnList.length); camAt(t);
   if (!free) { camera.position.copy(camPos); camera.lookAt(camTgt); } else { controls.update(); }
   const tg = free ? controls.target : camTgt; sun.target.position.set(tg.x, 0, tg.z); sun.position.set(tg.x - 120, 170, tg.z + 90); sun.target.updateMatrixWorld();
-  updProps(t); const nb = updFire(t, gale); updArrows(t); updUnits(t); const sc = renderer.domElement.height / (2 * Math.tan(camera.fov * PI / 360)); for (const o of [FL, SMK, EMB, ARW]) o.m.material.uniforms.sc.value = sc;
+  updProps(t); const nb = updFire(t, gale); ARW.begin(); updUnits(t); updArrows(t); ARW.end(); const sc = renderer.domElement.height / (2 * Math.tan(camera.fov * PI / 360)); for (const o of [FL, SMK, EMB, ARW]) o.m.material.uniforms.sc.value = sc;
   renderer.render(scene, camera); $('clock').textContent = t.toFixed(1) + ' / ' + T_END + 's'; $('seek').value = t; }
 $('play').onclick = () => { playing = !playing; $('play').textContent = playing ? '⏸' : '▶'; }; $('rst').onclick = () => { T = 0; };
 $('cam').onclick = () => { free = !free; controls.enabled = free; if (free) { controls.target.copy(camTgt); controls.update(); } $('cam').textContent = 'Camera: ' + (free ? 'tự do' : 'kịch bản'); $('cam').classList.toggle('on', free); };

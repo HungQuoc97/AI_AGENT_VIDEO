@@ -78,7 +78,7 @@ const sets = []; // {mesh, items, kind}
 const reg = (geo, items, kind) => { const mesh = mkInst(geo, items.length); sets.push({ mesh, items, kind }); return mesh; };
 reg(P.tent, L.tents.filter(o => !o.big), 'tent'); reg(P.ctent, L.tents.filter(o => o.big), 'tent'); reg(P.cart, L.carts, 'cart'); reg(P.chariot, L.chariots, 'cart'); reg(P.drum, L.drums, 'static'); reg(P.banner, L.banners, 'banner');
 for (let k = 0; k < 3; k++) reg(P.tree[k], L.trees.filter(o => o.kind === k), 'tree'); reg(P.peak, L.peaks, 'static');
-const boatMesh = mkInst(P.barge, L.boats.length), oxMesh = mkInst(propGeo('oxcart', 6.5), L.ox.length);
+const boatMesh = mkInst(P.barge, L.boats.length), oxMesh = mkInst(propGeo('oxcart', 6.5), L.ox.length), hayMesh = mkInst(propGeo('hay', 3.6), L.ox.length);
 for (const o of L.ox) o.y = 0;
 const flam = [...L.tents, ...L.carts, ...L.chariots, ...L.trees, ...L.ox].filter(o => o.ign < 200); for (const o of flam) if (o.h === undefined) o.h = o.kind !== undefined ? [11, 9, 8][o.kind] * o.s : o.big ? 9 : o.rot !== undefined && L.chariots.includes(o) ? 3 : L.carts.includes(o) ? 2.4 : 3.2;
 for (const { items } of sets) for (const o of items) o.y = G(o.x, o.z);
@@ -91,8 +91,14 @@ function updProps(t) {
     if (o.ign !== undefined && o.ign < 200) { const b = clamp((t - o.ign) / (o.burn * 0.6)), done = clamp((t - o.ign - o.burn) / 8); if (b > 0) { _C.copy(WHITE).lerp(CHAR, b * 0.93); col = _C; } if (kind === 'tent' || kind === 'cart') sy = s * (1 - 0.65 * done); if (kind === 'tree') sy = s * (1 - 0.25 * done); }
     mesh.setMatrixAt(i, matr(o.x, y - 0.05, o.z, o.rot || 0, s, sy, 0, sw)); mesh.setColorAt(i, col); });
     mesh.count = items.length; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
-  L.ox.forEach((o, i) => { oxPos(o, t); const a = t - o.ign, b = clamp(a / 20); _C.copy(WHITE).lerp(CHAR, b * 0.9); oxMesh.setMatrixAt(i, matr(o.x, o.y + (o.mv ? Math.abs(Math.sin(t * 9 + i)) * 0.12 : 0), o.z, o.yaw, 1, 1 - 0.3 * clamp((a - o.burn) / 8), 0, o.mv ? Math.sin(t * 7 + i) * 0.04 : 0)); oxMesh.setColorAt(i, _C); });
+  L.ox.forEach((o, i) => { oxPos(o, t); const a = t - o.ign, b = clamp(a / 20); _C.copy(WHITE).lerp(CHAR, b * 0.9); oxMesh.setMatrixAt(i, matr(o.x, o.y + (o.mv ? Math.abs(Math.sin(t * 9 + i)) * 0.12 : 0), o.z, o.yaw, 1, 1 - 0.3 * clamp((a - o.burn) / 8), 0, o.mv ? Math.sin(t * 7 + i) * 0.04 : 0)); oxMesh.setColorAt(i, _C); const hf = Math.min(1, Math.max(0, 1 - (a - o.burn * 0.5) / (o.burn * 0.5))), hs = (a > 0 ? Math.max(0.15, hf) : 1) * 1.0; hayMesh.setMatrixAt(i, matr(o.x - Math.sin(o.yaw) * 0.3, o.y + 0.85 + (o.mv ? Math.abs(Math.sin(t * 9 + i)) * 0.12 : 0), o.z - Math.cos(o.yaw) * 0.3, o.yaw, 1, hs)); hayMesh.setColorAt(i, _C); });
+  hayMesh.count = L.ox.length; hayMesh.instanceMatrix.needsUpdate = true; hayMesh.instanceColor.needsUpdate = true;
   oxMesh.count = L.ox.length; oxMesh.instanceMatrix.needsUpdate = true; oxMesh.instanceColor.needsUpdate = true;
+  HP.Run.pool.begin(); HP.Idle.pool.begin();
+  L.ox.forEach((o, i) => { const tArr = o.tr[2][0], run = t - tArr; if (run > 10) return; const fx = Math.sin(o.yaw), fz = Math.cos(o.yaw), rx = Math.cos(o.yaw), rz = -Math.sin(o.yaw), moving = o.mv || run > 0;
+    for (let side = -1; side <= 1; side += 2) { const lat = side * 0.75 + (run > 0 ? side * run * 1.3 : 0), fwd = 4.0 + (run > 0 ? run * 9 : 0), x = o.x + fx * fwd + rx * lat, z = o.z + fz * fwd + rz * lat, a = moving ? HP.Run : HP.Idle, off = hash(i, side + 5), rate = run > 0 ? 1.3 : 1.15,
+        fr = Math.floor((((t * rate / a.dur + off) % 1) + 1) % 1 * a.n) % a.n; a.pool.add(fr, matr(x, G(x, z) + (moving ? Math.abs(Math.sin(t * 8 + i)) * 0.06 : 0), z, o.yaw + (run > 0 ? side * Math.min(0.5, run * 0.2) : 0)), WHITE); } });
+  HP.Run.pool.end(); HP.Idle.pool.end();
   L.boats.forEach((b, i) => { const k = b.tr; let j = 0; while (j < k.length - 2 && k[j + 1][0] <= t) j++; const a = k[j], c = k[j + 1], u = c[0] > a[0] ? clamp((t - a[0]) / (c[0] - a[0])) : 0, x = lerp(a[1], c[1], u), z = lerp(a[2], c[2], u);
     boatMesh.setMatrixAt(i, matr(x, -1.2 + Math.sin(t * 1.3 + i) * 0.12, z, b.side ? PI / 2 : PI / 2 + 0.2, 1, 1, Math.sin(t * 1.1 + i) * 0.02, Math.sin(t * 0.9 + i * 2) * 0.03)); boatMesh.setColorAt(i, SIDEC[b.side]); });
   boatMesh.count = L.boats.length; boatMesh.instanceMatrix.needsUpdate = true; boatMesh.instanceColor.needsUpdate = true;
@@ -110,7 +116,11 @@ function bakeCav(tn) { const h = { root: new THREE.Group() }; h.obj = SU.clone(L
   const r = { root: new THREE.Group() }; r.obj = SU.clone(LIB.spear.scene); r.obj.position.set(0, SEAT, -0.08); r.root.add(r.obj); h.root.add(r.root); scene.add(h.root); r.mx = new THREE.AnimationMixer(r.obj); poseAt(r.mx, clipOf('spear', 'Idle'), 0.3); const out = {};
   for (const k in FR) { const c = clipOf('horse', k), geos = []; for (let f = 0; f < FR[k]; f++) { poseAt(h.mx, c, c.duration * f / FR[k]); h.root.updateMatrixWorld(true); geos.push(bakeGeo([h.root], tn)); } out[k] = { geos, dur: c.duration }; }
   scene.remove(h.root); return out; }
+function bakeHorseOnly() { const h = { root: new THREE.Group() }; h.obj = SU.clone(LIB.horse.scene); h.obj.scale.setScalar(HORSE_S); h.root.add(h.obj); scene.add(h.root); h.mx = new THREE.AnimationMixer(h.obj); const out = {};
+  for (const k of ['Idle', 'Run']) { const c = clipOf('horse', k), geos = []; for (let f = 0; f < FR[k]; f++) { poseAt(h.mx, c, c.duration * f / FR[k]); h.root.updateMatrixWorld(true); geos.push(bakeGeo([h.root], null)); } out[k] = { pool: new Pool(geos, L.ox.length * 2 + 2), dur: c.duration, n: geos.length }; }
+  scene.remove(h.root); return out; }
 say('nướng tư thế…'); await new Promise(r => setTimeout(r, 30));
+const HP = bakeHorseOnly();
 const cnt = (s, t) => U.filter(u => u.side === s && u.type === t).length, POOLS = [0, 1].map(s => { const sp = bakeSoldier('spear', SIDE_TINT[s]), ar = bakeSoldier('crossbow', SIDE_TINT[s]), cv = bakeCav(SIDE_TINT[s]), mk = (set, n) => { const o = {}; for (const k in set) o[k] = { pool: new Pool(set[k].geos, n + 2), dur: set[k].dur, n: set[k].geos.length }; return o; };
   return { spear: mk(sp, cnt(s, 'spear')), bow: mk(ar, cnt(s, 'bow')), cav: mk(cv, cnt(s, 'cav')) }; });
 const ALLP = POOLS.flatMap(p => Object.values(p).flatMap(o => Object.values(o).map(x => x.pool)));

@@ -80,10 +80,10 @@ reg(P.tent, L.tents.filter(o => !o.big), 'tent'); reg(P.ctent, L.tents.filter(o 
 for (let k = 0; k < 3; k++) reg(P.tree[k], L.trees.filter(o => o.kind === k), 'tree'); reg(P.peak, L.peaks, 'static');
 const boatMesh = mkInst(P.barge, L.boats.length), oxMesh = mkInst(propGeo('oxcart', 6.5), L.ox.length);
 for (const o of L.ox) o.y = 0;
-const flam = [...L.tents, ...L.carts, ...L.chariots, ...L.trees, ...L.ox].filter(o => o.ign < 200); for (const o of flam) o.h = o.kind !== undefined ? [11, 9, 8][o.kind] * o.s : o.big ? 9 : o.rot !== undefined && L.chariots.includes(o) ? 3 : L.carts.includes(o) ? 2.4 : 3.2;
+const flam = [...L.tents, ...L.carts, ...L.chariots, ...L.trees, ...L.ox].filter(o => o.ign < 200); for (const o of flam) if (o.h === undefined) o.h = o.kind !== undefined ? [11, 9, 8][o.kind] * o.s : o.big ? 9 : o.rot !== undefined && L.chariots.includes(o) ? 3 : L.carts.includes(o) ? 2.4 : 3.2;
 for (const { items } of sets) for (const o of items) o.y = G(o.x, o.z);
 for (const o of flam) o.y = G(o.x, o.z);
-function oxPos(o, t) { const k = o.tr; let j = 0; while (j < k.length - 2 && k[j + 1][0] <= t) j++; const a = k[j], b = k[j + 1], u = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0])) : 0; o.x = lerp(a[1], b[1], u); o.z = lerp(a[2], b[2], u); o.y = G(o.x, o.z); o.mv = u > 0 && u < 1; o.yaw = Math.atan2(b[1] - a[1], b[2] - a[2]); }
+function oxPos(o, t) { const k = o.tr; let j = 0; while (j < k.length - 2 && k[j + 1][0] <= t) j++; const a = k[j], b = k[j + 1], u = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0])) : 0; o.x = lerp(a[1], b[1], u); o.z = lerp(a[2], b[2], u); o.y = G(o.x, o.z); o.mv = u > 0 && u < 1; if (o.yaw === undefined) o.yaw = Math.atan2(b[1] - a[1], b[2] - a[2]); }
 for (const a of ARROWS) { a.y0 = G(a.x0, a.z0); a.y1 = G(a.x1, a.z1); }
 function updProps(t) {
   for (const { mesh, items, kind } of sets) { items.forEach((o, i) => { const y = o.y, s = o.s || 1; let col = WHITE, sy = s, sw = 0;
@@ -91,7 +91,7 @@ function updProps(t) {
     if (o.ign !== undefined && o.ign < 200) { const b = clamp((t - o.ign) / (o.burn * 0.6)), done = clamp((t - o.ign - o.burn) / 8); if (b > 0) { _C.copy(WHITE).lerp(CHAR, b * 0.93); col = _C; } if (kind === 'tent' || kind === 'cart') sy = s * (1 - 0.65 * done); if (kind === 'tree') sy = s * (1 - 0.25 * done); }
     mesh.setMatrixAt(i, matr(o.x, y - 0.05, o.z, o.rot || 0, s, sy, 0, sw)); mesh.setColorAt(i, col); });
     mesh.count = items.length; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
-  L.ox.forEach((o, i) => { oxPos(o, t); const a = t - o.ign, b = clamp(a / 20); _C.copy(WHITE).lerp(CHAR, b * 0.9); oxMesh.setMatrixAt(i, matr(o.x, o.y + (o.mv ? Math.abs(Math.sin(t * 9 + i)) * 0.12 : 0), o.z, o.yaw + PI / 2 * 0, 1, 1 - 0.3 * clamp((a - o.burn) / 8), 0, o.mv ? Math.sin(t * 7 + i) * 0.04 : 0)); oxMesh.setColorAt(i, _C); });
+  L.ox.forEach((o, i) => { oxPos(o, t); const a = t - o.ign, b = clamp(a / 20); _C.copy(WHITE).lerp(CHAR, b * 0.9); oxMesh.setMatrixAt(i, matr(o.x, o.y + (o.mv ? Math.abs(Math.sin(t * 9 + i)) * 0.12 : 0), o.z, o.yaw, 1, 1 - 0.3 * clamp((a - o.burn) / 8), 0, o.mv ? Math.sin(t * 7 + i) * 0.04 : 0)); oxMesh.setColorAt(i, _C); });
   oxMesh.count = L.ox.length; oxMesh.instanceMatrix.needsUpdate = true; oxMesh.instanceColor.needsUpdate = true;
   L.boats.forEach((b, i) => { const k = b.tr; let j = 0; while (j < k.length - 2 && k[j + 1][0] <= t) j++; const a = k[j], c = k[j + 1], u = c[0] > a[0] ? clamp((t - a[0]) / (c[0] - a[0])) : 0, x = lerp(a[1], c[1], u), z = lerp(a[2], c[2], u);
     boatMesh.setMatrixAt(i, matr(x, -1.2 + Math.sin(t * 1.3 + i) * 0.12, z, b.side ? PI / 2 : PI / 2 + 0.2, 1, 1, Math.sin(t * 1.1 + i) * 0.02, Math.sin(t * 0.9 + i * 2) * 0.03)); boatMesh.setColorAt(i, SIDEC[b.side]); });
@@ -120,8 +120,8 @@ const spriteMat = (additive, depthWrite = false) => new THREE.ShaderMaterial({ t
   vertexShader: 'attribute float size;attribute vec4 color4;varying vec4 c;uniform float sc;void main(){c=color4;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(size*sc/-mv.z,0.,96.);gl_Position=projectionMatrix*mv;}',
   fragmentShader: 'varying vec4 c;void main(){vec2 d=gl_PointCoord-.5;float r=length(d)*2.;if(r>1.)discard;float a=pow(1.-r,1.6);gl_FragColor=vec4(c.rgb,c.a*a);}' });
 function mkPts(n, additive) { const g = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), sz = new Float32Array(n), col = new Float32Array(n * 4); g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('size', new THREE.BufferAttribute(sz, 1).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color4', new THREE.BufferAttribute(col, 4).setUsage(THREE.DynamicDrawUsage));
-  const m = new THREE.Points(g, spriteMat(additive)); m.frustumCulled = false; scene.add(m); return { m, g, pos, sz, col, n, k: 0, begin() { this.k = 0; }, add(x, y, z, s, r, gg, b, a) { if (this.k >= this.n) return; const i = this.k++; this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z; this.sz[i] = s; this.col.set([r, gg, b, a], i * 4); }, end() { for (let i = this.k; i < this.n; i++) this.sz[i] = 0; for (const a of ['position', 'size', 'color4']) this.g.attributes[a].needsUpdate = true; } }; }
-const FL = mkPts(26000, true), SMK = mkPts(14000, false), EMB = mkPts(2600, true), ARW = mkPts(3000, true);
+  const m = new THREE.Points(g, spriteMat(additive)); m.frustumCulled = false; scene.add(m); return { m, g, pos, sz, col, n, k: 0, begin() { this.k = 0; }, add(x, y, z, s, r, gg, b, a) { if (this.k >= this.n) return; const i = this.k++; this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z; this.sz[i] = s; this.col.set([r, gg, b, a], i * 4); }, end() { this.g.setDrawRange(0, this.k); for (const a of ['position', 'size', 'color4']) this.g.attributes[a].needsUpdate = true; } }; }
+const FL = mkPts(20000, true), SMK = mkPts(10000, false), EMB = mkPts(2600, true), ARW = mkPts(3000, true);
 const arrowLines = (() => { const g = new THREE.BufferGeometry(), n = 700, pos = new Float32Array(n * 6); g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xd8c8a0, transparent: true, opacity: 0.8 })); m.frustumCulled = false; scene.add(m); return { m, g, pos, n, k: 0 }; })();
 const burnList = [];
 function updFire(t, gale) {
@@ -131,7 +131,7 @@ function updFire(t, gale) {
     const seed = (o.x * 7.1 + o.z * 3.3) | 0, nF = env > 0.05 ? (o.kind !== undefined ? 3 : 5) : 0;
     for (let j = 0; j < nF; j++) { const ph = (t * (0.9 + 0.5 * hash(seed, j)) + hash(seed + 5, j)) % 1, H = o.h * (0.3 + 0.3 * hash(seed, j + 9)) * env, x = o.x + (hash(seed, j + 20) - 0.5) * (o.kind !== undefined ? 4 : 3.4) + WIND[0] * ph * 2.5 * gale, z = o.z + (hash(seed, j + 30) - 0.5) * (o.kind !== undefined ? 4 : 3.4) + WIND[1] * ph * 2.5 * gale;
       FL.add(x, o.y + 0.8 + ph * H, z, (2.6 + 2.6 * hash(seed, j + 40)) * (1 - ph * 0.7) * env * big, 1, lerp(0.95, 0.25, ph), lerp(0.65, 0.04, ph), (1 - ph) * 0.7 * env); }
-    for (let j = 0; j < (o.kind !== undefined ? 2 : 3); j++) { const life = 5, ph = ((t / life) * (0.8 + 0.4 * hash(seed, j + 50)) + hash(seed + 9, j)) % 1, y = o.h * 0.6 + ph * (30 + 40 * gale / 3), d = ph * life * gale * 1.6;
+    for (let j = 0, nS = o.kind !== undefined ? (seed % 3 === 0 ? 2 : 0) : 3; j < nS; j++) { const life = 5, ph = ((t / life) * (0.8 + 0.4 * hash(seed, j + 50)) + hash(seed + 9, j)) % 1, y = o.h * 0.6 + ph * (30 + 40 * gale / 3), d = ph * life * gale * 1.6;
       SMK.add(o.x + WIND[0] * d + (hash(seed, j + 60) - 0.5) * 3, o.y + y, o.z + WIND[1] * d + (hash(seed, j + 70) - 0.5) * 3, (6 + ph * 22) * (0.6 + 0.4 * I), 0.16, 0.14, 0.13, (1 - ph) * 0.5 * I); } }
   const nb = burnList.length; if (nb) for (let i = 0; i < 2400; i++) { const o = burnList[(i * 7919) % nb], age = (t * 0.3 + hash(i, 3)) % 1, life = 7, d = age * life * gale; if (!o) continue;
     EMB.add(o.x + WIND[0] * d * 1.4 + Math.sin(t * 1.3 + i) * 3, o.y + 2 + age * (20 + 40 * hash(i, 5)), o.z + WIND[1] * d * 1.4 + Math.cos(t * 1.1 + i * 2) * 3, 1.0 + hash(i, 8) * 1.2, 1, 0.55, 0.15, (1 - age) * (0.5 + 0.5 * Math.sin(t * 9 + i))); }
@@ -168,7 +168,7 @@ function updUnits(t) { for (const p of ALLP) p.begin(); const col = WHITE; let s
     else mat = matr(s.x + Math.sin(yaw) * lunge * 0.5, y + lift, s.z + Math.cos(yaw) * lunge * 0.5, yaw, 1, 1, pitch, roll);
     const oo = P[anim], fr = dead ? 0 : Math.floor((((t * rate / oo.dur + off) % 1) + 1) % 1 * oo.n) % oo.n;
     let c = col; if (dead) { const k = clamp((t - u.dead) / 6); _C.setRGB(1 - 0.55 * k, 1 - 0.55 * k, 1 - 0.55 * k); c = _C; } else { const bt = t - fireT(s.x, s.z); if (u.side === 0 && bt > 0 && bt < 6 && ST.RUN === st) { _C.setRGB(1, 0.75, 0.6); c = _C; } }
-    if (u.torch && !dead && t > 39 && t < 75 && (st === ST.RUN || st === ST.ATK || st === ST.WALK)) ARW.add(s.x + Math.sin(yaw + 0.9) * 0.55, y + 1.75, s.z + Math.cos(yaw + 0.9) * 0.55, 2.4 + Math.sin(t * 14 + u.id) * 0.5, 1, 0.55, 0.12, 0.95);
+    if (u.torch && !dead && t > 39 && t < 100 && (st === ST.RUN || st === ST.ATK || st === ST.WALK)) ARW.add(s.x + Math.sin(yaw + 0.9) * 0.55, y + 1.75, s.z + Math.cos(yaw + 0.9) * 0.55, 2.4 + Math.sin(t * 14 + u.id) * 0.5, 1, 0.55, 0.12, 0.95);
     oo.pool.add(fr, mat, c); }
   for (const p of ALLP) p.end(); SHU.textContent = sa; WUE.textContent = wa; return [sa, wa]; }
 
@@ -189,10 +189,10 @@ function updEnv(t, nb) { const k = sm(34, 80, t), glow = clamp(nb / 90) , gale =
   const ti = t < 3.6 && t > 0.2 ? 1 : 0; titleEl.style.opacity = ti; if (!titleEl.innerHTML) titleEl.innerHTML = `<h1>${TL[0]}</h1><h2>${TL[1]}</h2>`;
   return gale; }
 let T = +(Q.get('t') || 0), playing = !Q.has('t') && !CAPM, speed = 1, free = false;
-function render(t) { const gale = updEnv(t, burnList.length); camAt(t);
+function render(t) { const gale = 1 + 2.2 * sm(10, 16, t); camAt(t);
   if (!free) { camera.position.copy(camPos); camera.lookAt(camTgt); } else { controls.update(); }
   const tg = free ? controls.target : camTgt; sun.target.position.set(tg.x, 0, tg.z); sun.position.set(tg.x - 120, 170, tg.z + 90); sun.target.updateMatrixWorld();
-  updProps(t); const nb = updFire(t, gale); ARW.begin(); updUnits(t); updArrows(t); ARW.end(); const sc = renderer.domElement.height / (2 * Math.tan(camera.fov * PI / 360)); for (const o of [FL, SMK, EMB, ARW]) o.m.material.uniforms.sc.value = sc;
+  updProps(t); const nb = updFire(t, gale); updEnv(t, nb); ARW.begin(); updUnits(t); updArrows(t); ARW.end(); const sc = renderer.domElement.height / (2 * Math.tan(camera.fov * PI / 360)); for (const o of [FL, SMK, EMB, ARW]) o.m.material.uniforms.sc.value = sc;
   renderer.render(scene, camera); $('clock').textContent = t.toFixed(1) + ' / ' + T_END + 's'; $('seek').value = t; }
 $('play').onclick = () => { playing = !playing; $('play').textContent = playing ? '⏸' : '▶'; }; $('rst').onclick = () => { T = 0; };
 $('cam').onclick = () => { free = !free; controls.enabled = free; if (free) { controls.target.copy(camTgt); controls.update(); } $('cam').textContent = 'Camera: ' + (free ? 'tự do' : 'kịch bản'); $('cam').classList.toggle('on', free); };

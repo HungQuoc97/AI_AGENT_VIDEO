@@ -185,6 +185,11 @@ function buildP2() {
   for (let k = 0; k < 80; k++) { const north = k < 40, i = north ? k : k - 40, row = i % 2, col = i >> 1, z = north ? -8 - col * 1.7 : 28 + col * 1.7, x = 292 + row * 2.6;
     const u = new B(1, 'bow', x + 12 + rr(0, 8), z + rr(-3, 3)); u.hold(0.4 + rr(0, 0.8), ST.IDLE, WW); u.move(x, z, 5.5, ST.RUN); u.hold(Math.max(u.t, 3.2), ST.IDLE, WW);
     VOL.forEach((vt, vi) => { const j = rr(-0.25, 0.25); u.vols.push(vt + j); u.hold(vt + j, ST.AIM, WW); u.hold(vt + j + 0.7, ST.ATK); const tc = TGT[vi]; ARROWS.push({ t0: vt + j, dur: 2.5 + rr(0, 0.5), x0: x - 0.6, z0: z, x1: tc[0] + rr(-16, 16), z1: tc[1] + rr(-18, 18), h: 34 + rr(0, 12), fire: true }); }); }
+  // --- cảnh theo phim mẫu: lính cầm đuốc đứng sát cung thủ (châm tên), hàng đuốc cong phía sau, đuốc cắm đất giữa các cung thủ ---
+  for (let k = 0; k < 26; k++) { const north = k < 13, i = k % 13, z = north ? -9 - i * 2.7 : 29 + i * 2.7, u = new B(1, 'spear', 297.5 + rr(-0.4, 0.4), z + 1.2); u.torchT = [0, T_END]; u.hold(T_END, ST.IDLE, WW); }
+  for (const z of [-8, -14, -20, -26, -32, -38, 28, 34, 40, 46, 52, 58]) L.torches.push({ x: 289.6, z, y: 0 });
+  for (let a = -52; a <= 52; a += 4.5) { const r = 66 * Math.PI / 180 * 0 + 68, an = a * Math.PI / 180; L.torches.push({ x: 258 + r * Math.cos(an) + 8, z: 15 + r * Math.sin(an), y: 0 }); }
+  for (let k = 0; k < 34; k++) { const o = L.walls.filter(w => w.kind === 'pal' && w.out[0] === 1)[ri(0, 14)]; if (!o) continue; L.stuck.push({ x: 262 + rr(0.8, 7), z: o.z + rr(-2.4, 2.4), y: 0.15 + rr(0, 0.5), yaw: rr(1.6, 1.55) + rr(-0.5, 0.5) + Math.PI, pitch: rr(0.9, 1.25), t0: 5 + rr(0, 13) }); }
   // --- lính Ngô cầm nắm cỏ tranh cháy theo sau xe cỏ: ném vào lều gần cổng ---
   for (let k = 0; k < 30; k++) { const u = new B(1, 'spear', 330 + rr(-6, 8), 15 + rr(-10, 10)); u.torchT = [12.2, 17.6]; u.hold(12.6 + rr(0, 0.8), ST.IDLE, WW); u.move(272 + rr(-4, 6), 15 + rr(-9, 9), 7, ST.RUN); u.hold(u.t + 1.2, ST.ATK, WW);
     ARROWS.push({ t0: Math.max(u.t, 15.6) + rr(0, 0.8), dur: 0.9, x0: u.x, z0: u.z, x1: 242 + rr(-12, 8), z1: 15 + rr(-14, 14), h: 6, fire: true }); u.hold(T_END, ST.IDLE, WW); }
@@ -228,9 +233,10 @@ if (PART === '2') {
     [12.2, 17.8, '', '[Hư cấu điện ảnh] Xe chở cỏ cháy, ngựa kéo, lao phá cổng trại, mở đường cho quân Ngô tổng công.'],
     [18.2, 21.8, '', 'Lửa bắt theo chiều gió, hiệu lệnh tổng công nổi lên.']);
   CAM.length = 0; CAM.push(
-    [0, [372, 24, -44], [250, 8, 12]], [7, [322, 5, -1], [256, 6, 10]],
+    [0, [372, 24, -44], [250, 8, 12]], [4.5, [330, 8, -20], [262, 5, 8]],
+    [4.51, [274, 1.1, -34], [262, 1.7, -10]], [7, [272, 1.1, -26], [262, 1.8, -6]],
     [7.01, [277, 9.6, -3], [260, 10.4, 5]], [10.3, [273, 10, -1], [260, 10, 5]],
-    [10.31, [304, 2.8, -28], [288, 2.2, -13]], [12, [298, 3, -33], [286, 2.2, -12]],
+    [10.31, [301, 0.9, -34], [290, 2.6, -14]], [12, [299, 0.9, -31], [289, 2.8, -13]],
     [12.01, [300, 3.2, 2], [276, 3.2, 15]], [14.6, [286, 3.4, 4], [262, 3.6, 15]], [14.61, [279, 2.8, 24], [259, 4.2, 14]], [18, [270, 3.6, 22], [245, 3.4, 13]],
     [18.01, [276, 19, -46], [224, 3, 14]], [22, [262, 23, -42], [222, 3, 14]]);
 }

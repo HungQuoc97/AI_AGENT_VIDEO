@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Pearl Harbor · 07:55</title>
+    <script type="module" crossorigin src="./assets/index-CvXDzlMy.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CvKZ21VQ.css">
+  </head>
+  <body>
+    <main id="app">
+      <header>
+        <svg
+          class="brand"
+          width="48"
+          height="40"
+          viewBox="0 0 48 40"
+          fill="currentColor"
+        >
+          <path d="M4 23a20 20 0 0140 0H4ZM0 26h48l-4 3H4zm6 6h36l-7 3H13z" />
+        </svg>
+        <div>
+          <h1>PEARL HARBOR</h1>
+          <small>O‘AHU &nbsp; / &nbsp; 07.12.1941</small>
+        </div>
+        <div class="separator"></div>
+        <span class="project">Bình minh · Hybrid &nbsp; · &nbsp; 1920 × 1080 · 16:9</span>
+        <div class="right">
+          <select id="fpsOut" aria-label="Tốc độ khung hình khi xuất">
+            <option value="24" selected>24 fps</option>
+            <option value="30">30 fps</option>
+            <option value="60">60 fps</option>
+          </select>
+          <button id="board" title="Lưu 50 khung hình để duyệt">
+            Bảng cảnh
+          </button>
+          <select id="format" aria-label="Định dạng xuất">
+            <option value="shot">WebM · cảnh này</option>
+            <option value="WebM">WebM · cả phim</option>
+            <option>PNG</option>
+          </select>
+          <button class="accent" id="export">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 15V3m-5 5 5-5 5 5M4 13v7h16v-7" /></svg
+            ><span>Xuất phim</span>
+          </button>
+        </div>
+      </header>
+      <section id="work">
+        <aside class="list">
+          <h2>Phân cảnh <em>14</em></h2>
+          <nav></nav>
+          <a href="?stage=a&model=zero" class="library" hidden
+            ><svg viewBox="0 0 24 24">
+              <path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10" /></svg
+            >Thư viện model<span>↗</span></a
+          >
+        </aside>
+        <article>
+          <div id="viewer"><div id="loading">Đang nạp cảng…</div></div>
+        </article>
+        <aside class="setup">
+          <h2>Realistic Cinematic</h2>
+          <div class="modes choice">
+            <button data-look="stylized">Stylized</button
+            ><button data-look="realistic" class="active">Realistic</button>
+          </div>
+
+          <div class="modes">
+            <button data-mode="cinema" class="active">Cinematic</button
+            ><button data-mode="free">Free</button
+            ><button data-mode="follow">Follow</button>
+          </div>
+          <label>Góc máy 01–03
+            <select id="altOpening">
+              <option value="bow" selected>Toàn cảng · Mũi tàu</option>
+              <option value="arizona">Cận Arizona · cảnh 01</option>
+              <option value="dawn">Đón nắng · cảnh 01</option>
+              <option value="wharf">Khu kho · cảnh 01</option>
+              <option value="pier">Cầu cảng</option>
+              <option value="original">Góc gốc</option>
+            </select>
+          </label>
+          <button id="yard" title="Mở góc Free nhìn các kho ven cảng">Xem gần khu kho ↗</button>
+          <label id="follow"
+            >Máy bay<select id="aircraft" aria-label="Máy bay bám theo"></select
+          ></label>
+          <section class="readout">
+            <strong id="shotname"></strong>
+            <div>
+              <span>Tốc độ <b id="velocity"></b></span
+              ><span>Trauma <b id="trauma"></b></span>
+            </div>
+            <button id="replay">
+              <svg viewBox="0 0 24 24">
+                <path
+                  d="M4 5v6h6M4 11a8 8 0 1 1 2 7"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                /></svg
+              >Xem lại shot
+            </button>
+          </section>
+          <label
+            title="Xem thử độ sâu trường ảnh. GTAO và màn trập nhiều mẫu chỉ dùng khi xuất."
+            >Xem thử DOF <input type="checkbox" id="proof"
+          /></label>
+          <h2>Hiệu ứng</h2>
+          <div id="effects"></div>
+          <div id="flags"></div>
+          <div class="stats">
+            <div><b id="fps">–</b>FPS</div>
+            <div><b id="draw">–</b>Draw calls</div>
+            <div><b id="particles">–</b>Hạt</div>
+          </div>
+        </aside>
+      </section>
+      <footer>
+        <div class="transport">
+          <button id="back" title="Cảnh trước">
+            <svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z" /></svg>
+          </button>
+          <button id="play" title="Phát / Dừng (Space)"></button>
+          <button id="next" title="Cảnh sau">
+            <svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z" /></svg>
+          </button>
+          <time id="now">00:00.00</time><span>/</span
+          ><time id="duration"></time>
+          <div class="right">
+            <button id="sound" aria-pressed="false" title="Âm thanh xem trước">
+              Bật tiếng</button
+            ><span id="status"></span
+            ><select id="rate" aria-label="Tốc độ phát">
+              <option>0.25×</option>
+              <option>0.5×</option>
+              <option selected>1×</option>
+              <option>1.5×</option>
+              <option>2×</option>
+              <option>4×</option>
+            </select>
+            <button id="full" title="Toàn màn hình">
+              <svg viewBox="0 0 24 24">
+                <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="timeline">
+          <div id="cuts"></div>
+          <input
+            type="range"
+            aria-label="Dòng thời gian"
+            id="scrub"
+            step=".001"
+            min="0"
+            value="0"
+          />
+        </div>
+      </footer>
+    </main>
+  </body>
+</html>

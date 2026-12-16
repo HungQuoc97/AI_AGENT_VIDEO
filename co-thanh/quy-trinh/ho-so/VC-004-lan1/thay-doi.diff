@@ -1,0 +1,1186 @@
+diff -ruN a/src/catalog-entries.mjs b/src/catalog-entries.mjs
+--- a/src/catalog-entries.mjs	1970-01-01 08:00:00
++++ b/src/catalog-entries.mjs	2026-11-30 10:38:16
+@@ -0,0 +1,207 @@
++import { MODEL_VARIATION } from './scale.mjs'
++
++export const categories = {
++  buildings: 'Công trình',
++  defenses: 'Thành lũy',
++  siege: 'Công thành',
++  weapons: 'Vũ khí',
++  vehicles: 'Xe & ngựa',
++  scenery: 'Cảnh quan',
++  harbor: 'Bến nước',
++}
++
++function fromFolder(folder, group, records) {
++  return records.map(([id, label, fit, surface = 'land', vary]) => ({
++    id, label, fit, surface, ...(vary && { vary }), group,
++    file: folder + '/' + id + '.glb',
++  }))
++}
++
++const kingdoms = (group, records) => fromFolder('polyfork-3kingdoms', group, records)
++const web = (group, records) => fromFolder('sortie/nguon/web', group, records)
++const weaponSet = records => fromFolder('polyfork-3kingdoms/Vu_khi_v2', 'weapons', records)
++
++export const catalogEntries = [
++  ...kingdoms('buildings', [
++    ['rammed-earth-farmhouse-6432fc', 'Nhà đất nện', 'h'], // Nóc nhà một tầng theo mục 2.2.
++    ['timber-tower-house-494243', 'Nhà gỗ nhiều tầng', 'h'], // Ước ba tầng gỗ theo nhịp cao mục 2.2.
++    ['courtyard-residence-342ac2', 'Nhà sân trong', 'w'], // Ước nhà sân trong bốn gian, tham chiếu mô hình điền trang thời Hán của The Met.
++    ['governor-s-audience-hall-a4d777', 'Công đường', 'w'], // Ước công đường năm gian theo nhịp cột mục 2.2.
++    ['ancestral-shrine-de7ed2', 'Từ đường', 'h'], // Ước từ đường một tầng theo nóc nhà tiêu chuẩn.
++    ['market-stall-9d0b29', 'Quầy chợ', 'w'], // Ước quầy chợ có mái một gian.
++    ['market-drum-tower-f133f3', 'Lầu trống chợ', 'h'], // Ước lầu trống ba tầng gỗ theo mục 2.2.
++    ['raised-granary-287b40', 'Kho thóc', 'w'], // Ước kho hai gian, tham chiếu mẫu kho đất nung thời Hán của The Met.
++    ['smithy-c5a4be', 'Lò rèn', 'h'], // Ước lò rèn có mái một tầng.
++    ['stable-57d8b1', 'Chuồng ngựa', 'w'], // Ước chuồng ngựa hai gian theo nhịp cột mục 2.2.
++    ['wine-inn-a41b12', 'Quán rượu', 'h'], // Ước quán hai tầng theo nóc nhà mục 2.2.
++    ['water-trip-hammer-mill-c301d5', 'Cối giã chạy bằng nước', 'h'], // Ước nhà xưởng một tầng, tham chiếu mô hình cối thời Đông Hán của The Met.
++    ['windlass-well-ebc2fb', 'Giếng quay', 'h'], // Ước mái che giếng theo hiên cao 3 m.
++    ['terraced-rice-paddy-tile-abc89a', 'Ruộng bậc thang', 'w'], // Một mảnh ruộng tương ứng một ô.
++    ['packed-earth-street-tile-dc6251', 'Mặt đường đất nện', 'w'], // Một mảnh đường rộng bằng đường mặc định mục 2.2.
++    ['stone-flagged-courtyard-tile-529c20', 'Sân lát đá', 'w'], // Một mảnh sân tương ứng một ô.
++  ]),
++  ...web('buildings', [
++    ['cua-va-song-cua', 'Bộ cửa và song cửa cổ', 'h'], // Lấy chiều cao cửa đôi mục 2.2 cho cả bộ.
++    ['lau-co', 'Lầu cổ Trung Hoa', 'h'], // Ước ba tầng gỗ theo mục 2.2.
++    ['chua-trung-hoa', 'Chùa Trung Hoa', 'w'], // Ước chính điện chùa năm gian theo nhịp cột mục 2.2.
++    ['cung-dien-nho', 'Cung điện nhỏ', 'd'], // Ước năm nhịp cột theo trục dài của cung điện nhỏ.
++    ['thap-phat', 'Tháp Phật', 'h'], // Dùng giới hạn năm tầng gỗ mục 2.2 làm mốc cho tháp Phật.
++    ['pho-co-trung-hoa', 'Cụm phố cổ Trung Hoa', 'h'], // Ước nóc dãy nhà phố hai tầng theo mục 2.2.
++    ['fantasy02', 'Kiến trúc cổ phong 02', 'w'], // Ước mặt tiền năm gian theo nhịp cột, mẫu hư cấu.
++    ['fantasy03', 'Kiến trúc cổ phong 03', 'h'], // Ước cao tương đương bốn tầng gỗ, mẫu hư cấu.
++    ['fantasy06', 'Kiến trúc cổ phong 06', 'w'], // Ước quần thể ngang sáu gian, mẫu hư cấu.
++  ]),
++  ...kingdoms('defenses', [
++    ['city-gate-77d012', 'Cổng thành', 'w'], // Chọn bốn gian trong khoảng 3–5 gian của thành lâu mục 2.2.
++    ['city-wall-run-1f4c31', 'Đoạn tường thành', 'w'], // Đoạn dài theo X; suy từ tỷ lệ GLB và thân tường 10 m.
++    ['wall-watchtower-721547', 'Vọng lâu', 'h'], // Ước vọng lâu ba tầng gỗ theo mục 2.2.
++    ['wall-corner-tower-524c61', 'Tháp góc thành', 'h'], // Tổng chiều cao tường gạch và phần tháp phía trên theo mục 2.2.
++    ['signal-beacon-tower-9c0d1a', 'Tháp hiệu', 'h'], // Ước theo tháp canh nhiều tầng thời Hán trong bộ sưu tập The Met.
++    ['que-pillar-tower-40d7f3', 'Trụ khuyết', 'h'], // Ước theo trụ khuyết đá thời Đông Hán.
++    ['camp-gate-2de13f', 'Cổng doanh trại', 'w'], // Ước mặt cổng gỗ doanh trại hai gian.
++    ['stake-palisade-run-548617', 'Rào cọc doanh trại', 'w'], // Đoạn rào cọc gỗ dài một nhịp lưới.
++    ['wattle-fence-run-703830', 'Hàng rào đan', 'w'], // Đoạn hàng rào đan dài một nhịp lưới.
++    ['commander-s-tent-c8b8b5', 'Lều chỉ huy', 'w'], // Ước lều chỉ huy lớn rộng hai gian.
++    ['soldiers-tent-4bd5b9', 'Lều binh lính', 'w'], // Ước lều vải lính một gian.
++  ]),
++  ...web('defenses', [['tuong-thanh-binh-dao', 'Tường thành Bình Dao', 'w']]), // Khớp mốc cao 8 m ở giữa khoảng 6–10 m trong hồ sơ UNESCO Bình Dao; GLB là một đoạn minh họa.
++  // Giữ đơn vị mét của bản dựng citadel, gồm cả địa hình trong GLB.
++  { id: 'thanh-tri-trung-hoa', label: 'Thành trì Trung Hoa', fit: 'h', surface: 'land',
++    group: 'defenses', file: 'citadel/preview-assets/scene.js', embedded: 'citadel' },
++  ...kingdoms('siege', [
++    ['traction-trebuchet-1e5d18', 'Máy bắn đá kéo dây', 'h'], // Ở giữa khoảng cao 8–10 m mục 2.2.
++    ['mounted-bed-crossbow-edb36f', 'Nỏ giường', 'd'], // Ước theo khung gỗ của nỏ giường nhiều người vận hành.
++  ]),
++  // Giữ chiều dài gốc 4,6 m của mẫu Sortie.
++  { id: 'xe-pha-cong-sortie', label: 'Xe phá cổng · Sortie', fit: 'd', surface: 'land',
++    group: 'siege', builtIn: true },
++  ...web('siege', [['wooden-trebuchet-sortie', 'Máy bắn đá · Sortie', 'h']]), // Ở giữa khoảng cao 8–10 m mục 2.2.
++  ...fromFolder('polyfork-3kingdoms/Vu_khi_v2', 'siege', [
++    ['wooden_trebuchet', 'Máy bắn đá gỗ', 'h'], // Ở giữa khoảng cao 8–10 m mục 2.2.
++    ['ballista', 'Nỏ công thành Ballista', 'w'], // Ước theo bề ngang nỏ công thành đặt trên giá.
++    ['xyz_homework_ballista', 'Nỏ công thành · mẫu gỗ', 'w'], // Ước theo bề ngang nỏ công thành đặt trên giá.
++    ['catapult_and_its_history_in_the_form_of_diagrams', 'Bộ sưu tập máy bắn đá', 'w'], // Ước cụm trưng bày đủ chỗ cho nhiều máy, theo đế máy mục 2.2.
++  ]),
++  ...kingdoms('weapons', [
++    ['han-weapon-rack-b51a33', 'Giá vũ khí thời Hán', 'h'], // Ước giá đứng cao hơn đầu người một chút.
++    ['ji-halberd-1257ef', 'Kích thời Hán', 'h'], // Trong khoảng chiều dài kích mục 2.2.
++  ]),
++  ...web('weapons', [
++    ['dao-trang-tri', 'Đao cổ chạm khắc', 'd'], // Ước trục dài của đao trang trí theo đao một người cầm.
++    ['kich-trung-hoa', 'Kích Trung Hoa', 'h'], // Trong khoảng chiều dài kích mục 2.2.
++  ]),
++  ...fromFolder('sortie/nguon/vu-khi-co-dai/can-go', 'weapons', [
++    ['gia-vu-khi', 'Giá vũ khí cán gỗ', 'w'], // Ước giá gỗ thấp rộng khoảng một sải tay.
++    ['giao', 'Giáo cán gỗ', 'h'], // Trong khoảng chiều dài giáo mục 2.2.
++    ['kich-hai-luoi', 'Kích hai lưỡi', 'h'], // Trong khoảng chiều dài kích mục 2.2.
++    ['dai-dao', 'Đại đao cán gỗ', 'h'], // Ước chiều dài đại đao cán gỗ hai tay.
++    ['dao-luoi-cong', 'Đao lưỡi cong', 'h'], // Ước theo đao lưỡi cong một tay.
++    ['chuy-dau-da-giac', 'Chùy đầu đa giác', 'h'], // Ước theo chùy cầm tay.
++  ]),
++  ...fromFolder('sortie/nguon/glb', 'weapons', [['vu-khi-tong-hop', 'Bộ vũ khí tổng hợp', 'd']]), // Ước kệ trưng bày vũ khí dài hơn một gian.
++  ...weaponSet([
++    ['10_bows_and_cross_bows', 'Bộ 10 mẫu cung nỏ', 'w'], // Ước không gian trưng bày theo 10 cung nỏ xếp hàng.
++    ['bow_and_arrows', 'Cung và tên', 'd'], // Ước theo cung ngắn và bó tên đặt ngang.
++    ['chinese_dao_from_song_dynasty_sword', 'Đao thời Tống', 'd'], // Ước theo đao thẳng một tay thời Tống.
++    ['katana', 'Kiếm Katana', 'd'], // Ước tổng chiều dài kiếm dài Nhật Bản.
++    ['kosue4554-sword-4474', 'Kiếm Espada', 'h'], // Ước theo kiếm thẳng một tay.
++    ['lazarosv-bow-4525', 'Cung gỗ uốn', 'h'], // Ước theo cung gỗ dài dùng khi đứng.
++    ['low-poly_arrow_v2.0', 'Mũi tên low-poly', 'd'], // Ước theo tên bắn cung dài.
++    ['old_dadao', 'Đại đao cổ', 'w'], // Ước theo đại đao cán ngắn.
++    ['pil_i_fjell', 'Tên cắm trong đá', 'h'], // Ước theo độ dài tên và phần đá nâng đỡ.
++    ['pixellabs-tribal-spear-4969', 'Giáo trang trí', 'h'], // Lấy đầu dưới của khoảng chiều dài giáo mục 2.2.
++    ['quiver_and_arrows', 'Ống tên có mũi tên', 'h'], // Ước theo chiều dài tên kèm ống.
++    ['quiver_for_arrows', 'Ống đựng tên', 'h'], // Ước theo ống tên mang sau lưng.
++    ['repeating_crossbow', 'Nỏ liên châu', 'h'], // Ước chiều dài thân nỏ liên châu đặt đứng.
++    ['thai_bow_lowpoly__by_po0m', 'Cung Thái', 'h'], // Ước theo cung gỗ Đông Nam Á cầm tay.
++    ['ultra_low_poly_well-worn_blade', 'Đao cũ low-poly', 'w'], // Ước theo đao một tay.
++    ['war_crossbow', 'Nỏ chiến', 'w'], // Ước theo bề ngang cánh nỏ chiến.
++    ['weapon_rack', 'Giá trưng bày vũ khí', 'h'], // Ước giá đứng cao hơn đầu người một chút.
++  ]),
++  ...fromFolder('polyfork-weapons', 'weapons', [
++    ['hooked-blade-ea78f4', 'Đao móc', 'h'], // Ước theo đao móc một tay.
++    ['toothed-blade-a270d3', 'Kiếm răng cưa', 'h'], // Ước theo kiếm bản một tay.
++    ['weapon-rack-082d7f', 'Giá vũ khí mẫu A', 'h'], // Ước theo kệ đứng thấp ngang vai.
++    ['weapon-rack-eb5fe6', 'Giá vũ khí mẫu B', 'h'], // Ước theo kệ đứng thấp ngang vai.
++    ['weapon-rack-962f74', 'Giá vũ khí mẫu C', 'h'], // Ước theo kệ đứng thấp ngang vai.
++    ['yumi-bow-and-quiver-e30b4a', 'Cung Yumi và ống tên', 'h'], // Ước theo cung dài yumi cỡ tiêu chuẩn.
++    ['splitting-axe-in-a-afd1d5', 'Rìu bổ củi', 'w'], // Ước khung bao rìu bổ và thớt gỗ.
++    ['yari-spear-e72c1f', 'Giáo Yari', 'w'], // Trong khoảng chiều dài giáo mục 2.2.
++    ['bolas-0c9b40', 'Dây Bolas', 'h'], // Ước theo dây bolas khi treo.
++    ['recurve-hunting-bow-2903c8', 'Cung săn cánh cong', 'h'], // Ước theo cung săn cánh cong cỡ ngắn.
++    ['flail-be37b2', 'Chùy xích', 'h'], // Ước theo chùy xích khi duỗi.
++    ['bow-9a225d', 'Cung gỗ', 'h'], // Ước theo cung gỗ cầm tay.
++    ['sword-0e681b', 'Kiếm thẳng', 'h'], // Ước theo kiếm thẳng một tay.
++    ['fist-weapon-5d3146', 'Găng chiến', 'h'], // Ước theo chiều dài găng ôm bàn tay.
++    ['lost-adventurer-sword-29493c', 'Kiếm lữ khách', 'h'], // Ước theo kiếm thẳng mang cá nhân.
++    ['crossbow-59750a', 'Nỏ gỗ', 'd'], // Ước theo chiều dài báng nỏ gỗ.
++    ['hand-axe-cee9e7', 'Rìu tay', 'h'], // Ước theo rìu tay cán ngắn.
++    ['hand-crossbow-77a4c7', 'Nỏ cầm tay', 'd'], // Ước theo nỏ nhỏ dùng một tay.
++    ['arming-sword-401972', 'Kiếm một tay mẫu A', 'h'], // Ước theo kiếm một tay.
++    ['arming-sword-ab8738', 'Kiếm một tay mẫu B', 'h'], // Ước theo kiếm một tay.
++    ['spear-e9824e', 'Giáo dài', 'h'], // Trong khoảng chiều dài giáo mục 2.2.
++    ['stiletto-dagger-a3d1eb', 'Dao găm mảnh', 'h'], // Ước theo dao găm mảnh có cán.
++    ['sword-11907e', 'Kiếm bản rộng', 'h'], // Ước theo kiếm bản rộng.
++    ['club-and-mace-34b88c', 'Gậy và chùy', 'h'], // Ước theo gậy và chùy một tay.
++    ['katana-in-scabbard-4b6ffb', 'Katana trong vỏ', 'h'], // Ước theo kiếm katana kể cả vỏ.
++    ['jewelled-dagger-38f556', 'Dao găm nạm đá', 'h'], // Ước theo dao găm có cán.
++    ['axe-b545d6', 'Rìu lưỡi rộng', 'h'], // Ước theo rìu bản rộng cán vừa.
++    ['string-bow-6ae03c', 'Cung dây', 'h'], // Ước theo cung dây cỡ ngắn.
++    ['hoplite-shield-and-spear-99f18f', 'Khiên tròn và giáo', 'w'], // Tính theo chiều dài giáo mục 2.2.
++  ]),
++  ...kingdoms('vehicles', [
++    ['army-supply-cart-8cc498', 'Xe tiếp tế', 'd'], // Mốc giữa khoảng chiều dài xe mục 2.2.
++    ['ox-cart-c12bca', 'Xe bò', 'd'], // Mốc giữa khoảng chiều dài xe mục 2.2.
++    ['official-s-horse-carriage-90d177', 'Xe ngựa quan', 'd'], // Mốc giữa khoảng chiều dài xe mục 2.2.
++    ['barded-war-horse-6e921e', 'Chiến mã bọc giáp', 'h'], // Suy chiều cao tới đỉnh đầu từ chiều dài ngựa 2,4 m mục 2.2 và tỷ lệ GLB.
++  ]),
++  ...fromFolder('polyfork-vehicles', 'vehicles', [['two-horse-chariot-ef39c3', 'Chiến xa hai ngựa', 'd']]), // Ước chiều dài cả chiến xa và cặp ngựa theo mốc xe mục 2.2.
++  ...web('vehicles', [['xe-ngua-conestoga', 'Xe ngựa mui vải', 'd']]), // Mốc giữa khoảng chiều dài xe mục 2.2.
++  ...kingdoms('scenery', [
++    ['bamboo-grove-clump-7c747d', 'Bụi tre', 'h', 'land', MODEL_VARIATION], // Mốc giữa khoảng cao của tre mục 2.2.
++    ['weeping-willow-55e38c', 'Liễu rủ', 'h', 'land', MODEL_VARIATION], // Mốc giữa khoảng cao của liễu mục 2.2.
++    ['chinese-scholar-tree-059fce', 'Cây hòe', 'h', 'land', MODEL_VARIATION], // Ước hòe trưởng thành tán rộng.
++    ['jujube-tree-0e69dd', 'Cây táo tàu', 'h', 'land', MODEL_VARIATION], // Ước táo tàu vườn đã trưởng thành.
++    ['lacquer-tree-6b8e43', 'Cây sơn', 'h', 'land', MODEL_VARIATION], // Ước theo cây sơn lấy nhựa cỡ vừa.
++    ['mulberry-tree-032f4e', 'Cây dâu', 'h', 'land', MODEL_VARIATION], // Ước theo cây dâu trưởng thành trong vườn.
++    ['orchard-peach-tree-d20545', 'Cây đào', 'h', 'land', MODEL_VARIATION], // Ước theo đào vườn được tỉa tán.
++    ['twisted-pine-on-a-525dc7', 'Thông trên đá', 'h', 'land', MODEL_VARIATION], // Khoảng chiều cao thông mục 2.2, tính cả bệ đá.
++    ['village-elm-310fe2', 'Cây du', 'h', 'land', MODEL_VARIATION], // Ước cây du trưởng thành tại làng.
++    ['karst-limestone-peak-ee1b76', 'Núi đá vôi', 'h', 'either', MODEL_VARIATION], // Ước tháp karst thấp đứng riêng như các khối đá vôi ở Quế Lâm.
++    ['clay-wine-jar-8eea26', 'Vò rượu đất nung', 'h'], // Chiều cao vò mục 2.2.
++    ['bronze-lamp-stand-59b9d2', 'Chân đèn đồng', 'h'], // Ước theo chân đèn đồng đặt sàn, cao gần thắt lưng.
++    ['bamboo-notice-board-f1e26d', 'Bảng cáo thị', 'h'], // Ước mái bảng cáo thị cao hơn đầu người.
++    ['faction-banner-pole-39835b', 'Cột cờ', 'h'], // Ước chiều cao toàn cột treo cờ; bảng 2.2 chỉ cho chiều cao lá cờ.
++    ['grain-sheaf-stack-808486', 'Bó lúa', 'h'], // Ước theo đống bó lúa gom tay.
++    ['hemp-grain-sack-f91edc', 'Bao thóc', 'h'], // Ước theo bao hạt đặt đứng.
++    ['leather-forge-bellows-7f6d42', 'Bễ lò rèn', 'h'], // Ước bễ lò rèn đặt trên khung thao tác ngang eo.
++    ['silkworm-tray-rack-bf6067', 'Giá nong tằm', 'h'], // Ước giá nong tằm đủ thấp để thao tác tay.
++    ['stone-guardian-beast-663ee9', 'Linh thú đá', 'h'], // Ước theo tượng thú đá đường thần đạo thời Hán, The Met.
++    ['war-drum-on-a-5fdf9d', 'Trống trận', 'h'], // Ước khung đỡ trống trận đủ cao cho người đứng đánh.
++    ['strategy-table-882a29', 'Bàn bản đồ', 'h'], // Ước bàn đứng làm việc cao gần ngang hông.
++  ]),
++  ...fromFolder('co-thanh/assets/trees', 'scenery', [
++    ['cay-bo-01', 'Cây 01 · Cổ thụ cao', 'h', 'land', MODEL_VARIATION], // Ước cổ thụ trưởng thành, loài chưa định danh.
++    ['cay-bo-02', 'Cây 02 · Tán hình tháp', 'h', 'land', MODEL_VARIATION], // Ước cây tán hình tháp trưởng thành, loài chưa định danh.
++    ['cay-bo-03', 'Cây 03 · Thân phủ rêu', 'h', 'land', MODEL_VARIATION], // Ước cây rừng thân rêu, loài chưa định danh.
++    ['cay-bo-04', 'Cây 04 · Tán hẹp', 'h', 'land', MODEL_VARIATION], // Ước cây tán hẹp cỡ trung, loài chưa định danh.
++    ['cay-bo-05', 'Cây 05 · Óc chó', 'h', 'land', MODEL_VARIATION], // Ước theo cây óc chó trưởng thành.
++    ['cay-bo-06', 'Cây 06 · Thân thẳng', 'h', 'land', MODEL_VARIATION], // Ước cây thân thẳng cỡ trung, loài chưa định danh.
++    ['cay-bo-07', 'Cây 07 · Bần', 'h', 'land', MODEL_VARIATION], // Ước theo cây bần trưởng thành ven nước.
++    ['cay-bo-08', 'Cây 08 · Sồi non', 'h', 'land', MODEL_VARIATION], // Ước theo cây sồi non.
++    ['cay-da', 'Cây đa', 'h', 'land', MODEL_VARIATION], // Mốc giữa khoảng cao cây đa mục 2.2.
++  ]).map(item => ({ ...item, keywords: 'cây bộ 9' })),
++  // Keep the original ID available for models placed before the split.
++  { ...web('scenery', [['cay-9-loai', 'Cụm cây gốc', 'h', 'land', MODEL_VARIATION]])[0], hidden: true }, // Dùng chiều cao cổ thụ của bộ tách để giữ bản lưu cụm gốc.
++  ...kingdoms('harbor', [
++    ['arched-stone-bridge-9474cf', 'Cầu đá vòm', 'w', 'either'], // Ước cầu nhiều nhịp theo ba nhịp 8 m trong khoảng 6–10 m mục 2.2.
++    ['river-barge-9b9f3d', 'Thuyền chở hàng', 'd', 'water'], // Ước thuyền hàng nhỏ theo khoảng dài của thuyền nhẹ mục 2.2.
++  ]),
++  ...fromFolder('bach-dang/models', 'harbor', [
++    ['lau-thuyen-nam-han', 'Lâu thuyền Nam Hán', 'd', 'water'], // Mốc giữa khoảng dài lâu thuyền mục 2.2.
++    ['thuyen-nhe-dai-viet', 'Thuyền nhẹ Đại Việt', 'd', 'water'], // Mốc giữa khoảng dài thuyền nhẹ mục 2.2.
++    ['chinese_junk_ship_a', 'Thuyền buồm mẫu A', 'd', 'water'], // Ước thuyền buồm lớn theo đầu dưới khoảng dài lâu thuyền mục 2.2.
++    ['chinese_junk_ship_b', 'Thuyền buồm mẫu B', 'd', 'water'], // Ước thuyền buồm lớn theo đầu dưới khoảng dài lâu thuyền mục 2.2.
++  ]),
++]
++
+diff -ruN a/src/catalog.mjs b/src/catalog.mjs
+--- a/src/catalog.mjs	2026-11-30 10:20:14
++++ b/src/catalog.mjs	2026-11-30 10:38:16
+@@ -1,185 +1,38 @@
+-export const categories = {
+-  buildings: 'Công trình',
+-  defenses: 'Thành lũy',
+-  siege: 'Công thành',
+-  weapons: 'Vũ khí',
+-  vehicles: 'Xe & ngựa',
+-  scenery: 'Cảnh quan',
+-  harbor: 'Bến nước',
+-}
++import bounds from '../tools/kich-thuoc-glb.json' with { type: 'json' }
++import { catalogEntries } from './catalog-entries.mjs'
++import { MODEL_METRES, MODEL_SOURCE_SCALE } from './scale.mjs'
+ 
+-function fromFolder(folder, group, records) {
+-  return records.map(([id, label, span, surface = 'land', height]) => ({
+-    id, label, span, surface, height, group,
+-    file: folder + '/' + id + '.glb',
+-  }))
+-}
++export { categories } from './catalog-entries.mjs'
+ 
+-const kingdoms = (group, records) => fromFolder('polyfork-3kingdoms', group, records)
+-const web = (group, records) => fromFolder('sortie/nguon/web', group, records)
+-const weaponSet = records => fromFolder('polyfork-3kingdoms/Vu_khi_v2', 'weapons', records)
+-
+-export const catalog = [
+-  ...kingdoms('buildings', [
+-    ['rammed-earth-farmhouse-6432fc', 'Nhà đất nện', 2.3],
+-    ['timber-tower-house-494243', 'Nhà gỗ nhiều tầng', 2.4],
+-    ['courtyard-residence-342ac2', 'Nhà sân trong', 4.2],
+-    ['governor-s-audience-hall-a4d777', 'Công đường', 4.5],
+-    ['ancestral-shrine-de7ed2', 'Từ đường', 3.1],
+-    ['market-stall-9d0b29', 'Quầy chợ', 2.3],
+-    ['market-drum-tower-f133f3', 'Lầu trống chợ', 2.5],
+-    ['raised-granary-287b40', 'Kho thóc', 2.5],
+-    ['smithy-c5a4be', 'Lò rèn', 2.6],
+-    ['stable-57d8b1', 'Chuồng ngựa', 2.8],
+-    ['wine-inn-a41b12', 'Quán rượu', 3.3],
+-    ['water-trip-hammer-mill-c301d5', 'Cối giã chạy bằng nước', 3.4],
+-    ['windlass-well-ebc2fb', 'Giếng quay', 1.4],
+-    ['terraced-rice-paddy-tile-abc89a', 'Ruộng bậc thang', 2.9],
+-    ['packed-earth-street-tile-dc6251', 'Mặt đường đất nện', 1.7],
+-    ['stone-flagged-courtyard-tile-529c20', 'Sân lát đá', 1.7],
+-  ]),
+-  ...web('buildings', [
+-    ['cua-va-song-cua', 'Bộ cửa và song cửa cổ', 3.1],
+-    ['lau-co', 'Lầu cổ Trung Hoa', 3.3],
+-    ['chua-trung-hoa', 'Chùa Trung Hoa', 5.0],
+-    ['cung-dien-nho', 'Cung điện nhỏ', 5.0],
+-    ['thap-phat', 'Tháp Phật', 4.2, 'land', 7.2],
+-    ['pho-co-trung-hoa', 'Cụm phố cổ Trung Hoa', 6.3],
+-    ['fantasy02', 'Kiến trúc cổ phong 02', 4.6],
+-    ['fantasy03', 'Kiến trúc cổ phong 03', 4.6],
+-    ['fantasy06', 'Kiến trúc cổ phong 06', 4.6],
+-  ]),
+-  ...kingdoms('defenses', [
+-    ['city-gate-77d012', 'Cổng thành', 4.1],
+-    ['city-wall-run-1f4c31', 'Đoạn tường thành', 3.3],
+-    ['wall-watchtower-721547', 'Vọng lâu', 2.6],
+-    ['wall-corner-tower-524c61', 'Tháp góc thành', 2.9],
+-    ['signal-beacon-tower-9c0d1a', 'Tháp hiệu', 2.5],
+-    ['que-pillar-tower-40d7f3', 'Trụ khuyết', 2.4],
+-    ['camp-gate-2de13f', 'Cổng doanh trại', 3.6],
+-    ['stake-palisade-run-548617', 'Rào cọc doanh trại', 2.9],
+-    ['wattle-fence-run-703830', 'Hàng rào đan', 2.1],
+-    ['commander-s-tent-c8b8b5', 'Lều chỉ huy', 3.7],
+-    ['soldiers-tent-4bd5b9', 'Lều binh lính', 2.6],
+-  ]),
+-  ...web('defenses', [['tuong-thanh-binh-dao', 'Tường thành Bình Dao', 8.5]]),
+-  { id: 'thanh-tri-trung-hoa', label: 'Thành trì Trung Hoa', span: 11, surface: 'land',
+-    group: 'defenses', file: 'citadel/preview-assets/scene.js', embedded: 'citadel' },
+-  ...kingdoms('siege', [
+-    ['traction-trebuchet-1e5d18', 'Máy bắn đá kéo dây', 3.3],
+-    ['mounted-bed-crossbow-edb36f', 'Nỏ giường', 2.8],
+-  ]),
+-  { id: 'xe-pha-cong-sortie', label: 'Xe phá cổng · Sortie', span: 3.5, surface: 'land',
+-    group: 'siege', builtIn: true },
+-  ...web('siege', [['wooden-trebuchet-sortie', 'Máy bắn đá · Sortie', 3.3]]),
+-  ...fromFolder('polyfork-3kingdoms/Vu_khi_v2', 'siege', [
+-    ['wooden_trebuchet', 'Máy bắn đá gỗ', 3.7],
+-    ['ballista', 'Nỏ công thành Ballista', 3.1],
+-    ['xyz_homework_ballista', 'Nỏ công thành · mẫu gỗ', 3.1],
+-    ['catapult_and_its_history_in_the_form_of_diagrams', 'Bộ sưu tập máy bắn đá', 6.0],
+-  ]),
+-  ...kingdoms('weapons', [
+-    ['han-weapon-rack-b51a33', 'Giá vũ khí thời Hán', 1.5],
+-    ['ji-halberd-1257ef', 'Kích thời Hán', 1.3, 'land', 2.1],
+-  ]),
+-  ...web('weapons', [
+-    ['dao-trang-tri', 'Đao cổ chạm khắc', 1.35, 'land', 1.9],
+-    ['kich-trung-hoa', 'Kích Trung Hoa', 1.35, 'land', 2.1],
+-  ]),
+-  ...fromFolder('sortie/nguon/vu-khi-co-dai/can-go', 'weapons', [
+-    ['gia-vu-khi', 'Giá vũ khí cán gỗ', 1.65],
+-    ['giao', 'Giáo cán gỗ', 1.35, 'land', 2.1],
+-    ['kich-hai-luoi', 'Kích hai lưỡi', 1.35, 'land', 2.1],
+-    ['dai-dao', 'Đại đao cán gỗ', 1.45, 'land', 2.1],
+-    ['dao-luoi-cong', 'Đao lưỡi cong', 1.35, 'land', 1.85],
+-    ['chuy-dau-da-giac', 'Chùy đầu đa giác', 1.25],
+-  ]),
+-  ...fromFolder('sortie/nguon/glb', 'weapons', [['vu-khi-tong-hop', 'Bộ vũ khí tổng hợp', 3.2]]),
+-  ...weaponSet([
+-    ['10_bows_and_cross_bows', 'Bộ 10 mẫu cung nỏ', 3.9],
+-    ['bow_and_arrows', 'Cung và tên', 1.45],
+-    ['chinese_dao_from_song_dynasty_sword', 'Đao thời Tống', 1.35],
+-    ['katana', 'Kiếm Katana', 1.35],
+-    ['kosue4554-sword-4474', 'Kiếm Espada', 1.3],
+-    ['lazarosv-bow-4525', 'Cung gỗ uốn', 1.4],
+-    ['low-poly_arrow_v2.0', 'Mũi tên low-poly', 0.9],
+-    ['old_dadao', 'Đại đao cổ', 1.4],
+-    ['pil_i_fjell', 'Tên cắm trong đá', 1.05],
+-    ['pixellabs-tribal-spear-4969', 'Giáo trang trí', 1.45, 'land', 2.1],
+-    ['quiver_and_arrows', 'Ống tên có mũi tên', 0.95],
+-    ['quiver_for_arrows', 'Ống đựng tên', 0.95],
+-    ['repeating_crossbow', 'Nỏ liên châu', 1.4],
+-    ['thai_bow_lowpoly__by_po0m', 'Cung Thái', 1.4],
+-    ['ultra_low_poly_well-worn_blade', 'Đao cũ low-poly', 1.35],
+-    ['war_crossbow', 'Nỏ chiến', 1.55],
+-    ['weapon_rack', 'Giá trưng bày vũ khí', 1.8],
+-  ]),
+-  ...fromFolder('polyfork-weapons', 'weapons', [
+-    ['hooked-blade-ea78f4', 'Đao móc', 1.35], ['toothed-blade-a270d3', 'Kiếm răng cưa', 1.35],
+-    ['weapon-rack-082d7f', 'Giá vũ khí mẫu A', 1.7], ['weapon-rack-eb5fe6', 'Giá vũ khí mẫu B', 1.7],
+-    ['weapon-rack-962f74', 'Giá vũ khí mẫu C', 1.7], ['yumi-bow-and-quiver-e30b4a', 'Cung Yumi và ống tên', 1.4],
+-    ['splitting-axe-in-a-afd1d5', 'Rìu bổ củi', 1.15], ['yari-spear-e72c1f', 'Giáo Yari', 1.35, 'land', 2.0],
+-    ['bolas-0c9b40', 'Dây Bolas', 0.95], ['recurve-hunting-bow-2903c8', 'Cung săn cánh cong', 1.45],
+-    ['flail-be37b2', 'Chùy xích', 1.05], ['bow-9a225d', 'Cung gỗ', 1.35],
+-    ['sword-0e681b', 'Kiếm thẳng', 1.35], ['fist-weapon-5d3146', 'Găng chiến', 0.8],
+-    ['lost-adventurer-sword-29493c', 'Kiếm lữ khách', 1.35], ['crossbow-59750a', 'Nỏ gỗ', 1.45],
+-    ['hand-axe-cee9e7', 'Rìu tay', 1.0], ['hand-crossbow-77a4c7', 'Nỏ cầm tay', 1.15],
+-    ['arming-sword-401972', 'Kiếm một tay mẫu A', 1.35], ['arming-sword-ab8738', 'Kiếm một tay mẫu B', 1.35],
+-    ['spear-e9824e', 'Giáo dài', 1.35, 'land', 2.0], ['stiletto-dagger-a3d1eb', 'Dao găm mảnh', 0.9],
+-    ['sword-11907e', 'Kiếm bản rộng', 1.35], ['club-and-mace-34b88c', 'Gậy và chùy', 1.3],
+-    ['katana-in-scabbard-4b6ffb', 'Katana trong vỏ', 1.3], ['jewelled-dagger-38f556', 'Dao găm nạm đá', 0.9],
+-    ['axe-b545d6', 'Rìu lưỡi rộng', 1.15], ['string-bow-6ae03c', 'Cung dây', 1.4],
+-    ['hoplite-shield-and-spear-99f18f', 'Khiên tròn và giáo', 1.4, 'land', 2.0],
+-  ]),
+-  ...kingdoms('vehicles', [
+-    ['army-supply-cart-8cc498', 'Xe tiếp tế', 2.5],
+-    ['ox-cart-c12bca', 'Xe bò', 2.7],
+-    ['official-s-horse-carriage-90d177', 'Xe ngựa quan', 2.9],
+-    ['barded-war-horse-6e921e', 'Chiến mã bọc giáp', 2.0],
+-  ]),
+-  ...fromFolder('polyfork-vehicles', 'vehicles', [['two-horse-chariot-ef39c3', 'Chiến xa hai ngựa', 3.1]]),
+-  ...web('vehicles', [['xe-ngua-conestoga', 'Xe ngựa mui vải', 2.7]]),
+-  ...kingdoms('scenery', [
+-    ['bamboo-grove-clump-7c747d', 'Bụi tre', 2.1], ['weeping-willow-55e38c', 'Liễu rủ', 2.6],
+-    ['chinese-scholar-tree-059fce', 'Cây hòe', 2.7], ['jujube-tree-0e69dd', 'Cây táo tàu', 2.6],
+-    ['lacquer-tree-6b8e43', 'Cây sơn', 2.6], ['mulberry-tree-032f4e', 'Cây dâu', 2.6],
+-    ['orchard-peach-tree-d20545', 'Cây đào', 2.4], ['twisted-pine-on-a-525dc7', 'Thông trên đá', 2.5],
+-    ['village-elm-310fe2', 'Cây du', 2.6], ['karst-limestone-peak-ee1b76', 'Núi đá vôi', 5.4, 'either', 7],
+-    ['clay-wine-jar-8eea26', 'Vò rượu đất nung', 1.0], ['bronze-lamp-stand-59b9d2', 'Chân đèn đồng', 1.0],
+-    ['bamboo-notice-board-f1e26d', 'Bảng cáo thị', 1.4], ['faction-banner-pole-39835b', 'Cột cờ', 1.2, 'land', 3.1],
+-    ['grain-sheaf-stack-808486', 'Bó lúa', 1.2], ['hemp-grain-sack-f91edc', 'Bao thóc', 0.9],
+-    ['leather-forge-bellows-7f6d42', 'Bễ lò rèn', 1.2], ['silkworm-tray-rack-bf6067', 'Giá nong tằm', 1.5],
+-    ['stone-guardian-beast-663ee9', 'Linh thú đá', 1.45], ['war-drum-on-a-5fdf9d', 'Trống trận', 1.5],
+-    ['strategy-table-882a29', 'Bàn bản đồ', 1.6],
+-  ]),
+-  ...fromFolder('co-thanh/assets/trees', 'scenery', [
+-    ['cay-bo-01', 'Cây 01 · Cổ thụ cao', 3.3, 'land', 5.7],
+-    ['cay-bo-02', 'Cây 02 · Tán hình tháp', 2.8, 'land', 5.0],
+-    ['cay-bo-03', 'Cây 03 · Thân phủ rêu', 3.1, 'land', 4.8],
+-    ['cay-bo-04', 'Cây 04 · Tán hẹp', 1.9, 'land', 4.7],
+-    ['cay-bo-05', 'Cây 05 · Óc chó', 2.9, 'land', 4.0],
+-    ['cay-bo-06', 'Cây 06 · Thân thẳng', 2.4, 'land', 4.1],
+-    ['cay-bo-07', 'Cây 07 · Bần', 2.9, 'land', 3.8],
+-    ['cay-bo-08', 'Cây 08 · Sồi non', 1.5, 'land', 2.5],
+-    ['cay-da', 'Cây đa', 3.4],
+-  ]).map(item => ({ ...item, keywords: 'cây bộ 9' })),
+-  // Keep the original ID available for models placed before the split.
+-  { ...web('scenery', [['cay-9-loai', 'Cụm cây gốc', 4.2]])[0], hidden: true },
+-  ...kingdoms('harbor', [
+-    ['arched-stone-bridge-9474cf', 'Cầu đá vòm', 4.7, 'either'],
+-    ['river-barge-9b9f3d', 'Thuyền chở hàng', 3.3, 'water'],
+-  ]),
+-  ...fromFolder('bach-dang/models', 'harbor', [
+-    ['lau-thuyen-nam-han', 'Lâu thuyền Nam Hán', 5.5, 'water'],
+-    ['thuyen-nhe-dai-viet', 'Thuyền nhẹ Đại Việt', 3.4, 'water'],
+-    ['chinese_junk_ship_a', 'Thuyền buồm mẫu A', 4.3, 'water'],
+-    ['chinese_junk_ship_b', 'Thuyền buồm mẫu B', 4.3, 'water'],
+-  ]),
+-]
+-
++export const dimensionAxes = { w: 'x', d: 'z', h: 'y' }
++export const catalog = catalogEntries.map(item => {
++  const raw = bounds[item.id]
++  if (!raw) return item // build.mjs reports which measurement to regenerate.
++  const reference = MODEL_METRES[item.id]
++  const [axis, metres] = Array.isArray(reference) ? reference : [item.fit, reference]
++  const ratio = MODEL_SOURCE_SCALE[item.id] ?? metres / raw[dimensionAxes[axis]]
++  const real = { w: raw.x * ratio, d: raw.z * ratio, h: raw.y * ratio }
++  if (metres !== undefined) real[axis] = metres
++  return { ...item, real }
++})
+ export const catalogById = new Map(catalog.map(item => [item.id, item]))
+-export const scales = [0.5, 0.75, 1, 1.25, 1.5]
++
++// Dùng lại chỉ số 0–4 của bản lưu cũ, với mặc định là 100%.
++const scaleSteps = [-1, -0.5, 0, 0.5, 1]
+ export const defaultPlacement = { turn: 0, scale: 2 }
++export function modelScales(item) {
++  return scaleSteps.map(step => 1 + step * (item.vary ?? 0))
++}
++export function modelScaleIndex(item, scale) {
++  return item.vary && Number.isInteger(scale) && scale >= 0 && scale < scaleSteps.length
++    ? scale : defaultPlacement.scale
++}
++export function modelVariation(item, scale) {
++  return 1 + scaleSteps[modelScaleIndex(item, scale)] * (item.vary ?? 0)
++}
++export function modelScale(item, scale) {
++  return item.real[item.fit] / bounds[item.id][dimensionAxes[item.fit]] * modelVariation(item, scale)
++}
+ export function allowedSurface(item, level) {
+   return item.surface === 'either' || (level ? item.surface === 'land' : item.surface === 'water')
+ }
+diff -ruN a/src/index.html b/src/index.html
+--- a/src/index.html	2026-11-30 10:20:14
++++ b/src/index.html	2026-11-30 10:38:16
+@@ -54,8 +54,8 @@
+             <div class="options model-options" id="model-options" hidden>
+               <button type="button" id="model-rotate" title="Xoay 90° (R)" aria-label="Xoay mô hình 90 độ"></button>
+               <output id="model-angle" aria-label="Góc xoay">0°</output>
+-              <label for="model-scale">Cỡ</label>
+-              <select id="model-scale" aria-label="Kích cỡ mô hình"></select>
++              <label id="model-scale-label" for="model-scale" hidden>Cỡ</label>
++              <select id="model-scale" aria-label="Kích cỡ mô hình" hidden></select>
+             </div>
+             <button type="button" id="open-library" class="library-button" aria-pressed="false">
+               <span id="library-icon" aria-hidden="true"></span> Kho mô hình
+diff -ruN a/src/main.js b/src/main.js
+--- a/src/main.js	2026-11-30 10:20:14
++++ b/src/main.js	2026-11-30 10:38:16
+@@ -1,6 +1,6 @@
+-import { newIsland, paint, restore, tools } from './rules.mjs'
++import { modelPlacement, newIsland, paint, restore, tools } from './rules.mjs'
+ import { createWorld } from './world.js'
+-import { allowedSurface, catalog, catalogById, categories, defaultPlacement, scales } from './catalog.mjs'
++import { catalog, catalogById, categories, defaultPlacement, modelScales } from './catalog.mjs'
+ 
+ const byId = id => document.getElementById(id)
+ const storageKey = 'van-canh-v2'
+@@ -59,6 +59,7 @@
+ const library = byId('library-dialog')
+ const search = byId('model-search')
+ const scalePicker = byId('model-scale')
++const scaleLabel = byId('model-scale-label')
+ const groupButtons = new Map()
+ let activeGroup = 'all'
+ 
+@@ -90,6 +91,7 @@
+   byId('tool-title').textContent = orbit ? 'Camera' : item?.label ?? tools[tool].label
+   byId('tool-hint').textContent = orbit ? 'Kéo để xoay. Giữ Shift và kéo để di chuyển.' : hint
+   byId('model-options').hidden = orbit || !item
++  scaleLabel.hidden = scalePicker.hidden = !item?.vary
+   byId('open-library').setAttribute('aria-pressed', String(Boolean(item) && !orbit))
+   if (item) {
+     byId('model-angle').value = prop.turn * 90 + '°'
+@@ -144,10 +146,13 @@
+ function onStroke(indices) {
+   if (tool === 'model') {
+     const index = indices.at(-1)
+-    if (!readyModels.has(prop.id)) return
++    if (index === undefined || !readyModels.has(prop.id)) return
+     const item = catalogById.get(prop.id)
+-    if (!allowedSurface(item, cells[index].level)) {
+-      notify(item.surface === 'water' ? 'Mẫu này đặt trên mặt nước.' : 'Mẫu này đặt trên đất.')
++    const { issue } = modelPlacement(cells, index, prop)
++    if (issue) {
++      if (issue === 'bounds') notify('Mẫu vượt ra ngoài bản đồ.')
++      else if (issue === 'occupied') notify('Có ô dưới mẫu đang bị chiếm.')
++      else notify(item.surface === 'water' ? 'Toàn bộ mẫu phải nằm trên nước.' : 'Toàn bộ mẫu phải nằm trên đất.')
+       return
+     }
+     commit(paint(cells, tool, [index], { prop }))
+@@ -219,6 +224,11 @@
+ 
+ function chooseModel(id) {
+   prop = { id, ...defaultPlacement }
++  const item = catalogById.get(id)
++  scalePicker.replaceChildren()
++  if (item.vary) modelScales(item).forEach((scale, index) => {
++    scalePicker.add(new Option(Math.round(scale * 100) + '%', index))
++  })
+   tool = 'model'
+   orbit = false
+   badModels.delete(id)
+@@ -253,8 +263,8 @@
+ byId('open-library').disabled = true
+ byId('open-library').addEventListener('click', openLibrary)
+ byId('model-rotate').addEventListener('click', rotateModel)
+-scales.forEach((scale, index) => scalePicker.add(new Option(scale * 100 + '%', index)))
+ scalePicker.addEventListener('change', () => {
++  if (tool !== 'model' || !catalogById.get(prop?.id)?.vary) return
+   prop = { ...prop, scale: Number(scalePicker.value) }
+   refresh()
+ })
+diff -ruN a/src/model-bounds.mjs b/src/model-bounds.mjs
+--- a/src/model-bounds.mjs	1970-01-01 08:00:00
++++ b/src/model-bounds.mjs	2026-11-30 10:38:16
+@@ -0,0 +1,5 @@
++export function modelBounds(THREE, scene) {
++  // Update the full hierarchy before reading vertices of skinned meshes.
++  scene.updateMatrixWorld(true)
++  return new THREE.Box3().setFromObject(scene, true)
++}
+diff -ruN a/src/rules.mjs b/src/rules.mjs
+--- a/src/rules.mjs	2026-11-30 10:20:14
++++ b/src/rules.mjs	2026-11-30 10:38:16
+@@ -1,4 +1,4 @@
+-import { allowedSurface, catalogById, scales } from './catalog.mjs'
++import { allowedSurface, catalogById, modelScaleIndex, modelVariation } from './catalog.mjs'
+ 
+ import { CELL, GRID_D, GRID_W, LEVEL_HEIGHTS } from './scale.mjs'
+ 
+@@ -86,8 +86,74 @@
+   return result
+ }
+ 
++// Models are centred on the anchor cell. A shared edge alone does not occupy a neighbour.
++export function footprint(index, dimensions, turn) {
++  const [x, z] = coord(index)
++  const [w, d] = turn % 2 ? [dimensions.d, dimensions.w] : [dimensions.w, dimensions.d]
++  const radius = extent => {
++    const cellsWide = extent / size
++    return Math.max(0, Math.ceil((cellsWide - 1) / 2 - Number.EPSILON * cellsWide))
++  }
++  const rx = radius(w)
++  const rz = radius(d)
++  const outside = !inBounds(x - rx, z - rz) || !inBounds(x + rx, z + rz)
++  const indices = []
++  for (let row = Math.max(0, z - rz); row <= Math.min(depth - 1, z + rz); row += 1) {
++    for (let column = Math.max(0, x - rx); column <= Math.min(width - 1, x + rx); column += 1) {
++      indices.push(indexOf(column, row))
++    }
++  }
++  return { indices, outside }
++}
++
++function propFootprint(index, prop, item) {
++  const variation = modelVariation(item, prop.scale)
++  return footprint(index, { w: item.real.w * variation, d: item.real.d * variation }, prop.turn)
++}
++
++// Build once per immutable edit snapshot, including older saves with overlapping models.
++const occupancyCache = new WeakMap()
++function occupiedModels(cells) {
++  if (occupancyCache.has(cells)) return occupancyCache.get(cells)
++  const occupied = new Map()
++  cells.forEach(({ prop }, anchor) => {
++    const item = catalogById.get(prop?.id)
++    if (!item?.real) return
++    for (const index of propFootprint(anchor, prop, item).indices) {
++      const owners = occupied.get(index)
++      if (owners) owners.push(anchor)
++      else occupied.set(index, [anchor])
++    }
++  })
++  occupancyCache.set(cells, occupied)
++  return occupied
++}
++
++export function modelPlacement(cells, index, prop) {
++  return placementAt(cells, index, prop, occupiedModels(cells))
++}
++
++function placementAt(cells, index, prop, occupied) {
++  const item = catalogById.get(prop?.id)
++  if (!item?.real || !cells[index]) return { indices: [], issue: 'bounds' }
++  const { indices, outside } = propFootprint(index, prop, item)
++  if (outside) return { indices, issue: 'bounds' }
++  if (indices.some(at => !allowedSurface(item, cells[at].level))) return { indices, issue: 'surface' }
++  if (indices.some(at => {
++    const { kind, level } = cells[at]
++    // Ordinary land paths remain compatible. Paths over water render as piers or bridges.
++    return occupied.has(at) || (kind && (kind !== 'path' || !level))
++  })) return { indices, issue: 'occupied' }
++  return { indices }
++}
++
+ export function paint(cells, tool, selection, options) {
+   const next = [...cells]
++  const occupied = tool === 'model' ? new Map(occupiedModels(cells)) : occupiedModels(cells)
++  function removeProp(index) {
++    const { prop, ...remaining } = next[index]
++    if (prop) next[index] = remaining
++  }
+   const pathDirections = new Map()
+   if (tool === 'path') {
+     selection.forEach((index, i) => {
+@@ -96,36 +162,39 @@
+     })
+   }
+   for (const index of new Set(selection)) {
+-    const cell = cells[index]
++    const cell = next[index]
+     if (!cell) continue
+     if (tool === 'model') {
+       const prop = options.prop
+-      const item = catalogById.get(prop?.id)
+-      if (!item || !allowedSurface(item, cell.level)) continue
+-      if (cell.prop?.id !== prop.id || cell.prop.turn !== prop.turn || cell.prop.scale !== prop.scale) {
+-        next[index] = { ...cell, prop: { ...prop } }
+-      }
++      const { indices, issue } = placementAt(next, index, prop, occupied)
++      if (issue) continue
++      const item = catalogById.get(prop.id)
++      next[index] = { ...cell, prop: { ...prop, scale: modelScaleIndex(item, prop.scale) } }
++      for (const at of indices) occupied.set(at, [index])
+     } else if (tool === 'raise' || tool === 'lower') {
+       const level = Math.min(heights.length - 1, Math.max(0, cell.level + (tool === 'raise' ? 1 : -1)))
+       if (level === cell.level) continue
+-      const { prop, ...terrain } = cell
+-      next[index] = level ? { ...terrain, level } : { level }
+-      const item = catalogById.get(prop?.id)
+-      if (item && allowedSurface(item, level)) next[index].prop = prop
++      for (const owner of occupied.get(index) ?? []) {
++        const item = catalogById.get(next[owner].prop?.id)
++        if (item && !allowedSurface(item, level)) removeProp(owner)
++      }
++      const saved = next[index].prop
++      next[index] = level ? { ...next[index], level } : { level, ...(saved && { prop: saved }) }
+     } else if (tool === 'erase') {
+-      if (cell.prop) {
+-        const { prop, ...terrain } = cell
+-        next[index] = terrain
++      const owner = cells[index].prop ? index : occupied.get(index)?.[0]
++      if (owner !== undefined) {
++        removeProp(owner)
+       } else if (cell.kind) {
+         next[index] = { level: cell.level }
+       }
+     } else if (tool === 'path') {
++      if (!cell.level && occupied.has(index)) continue
+       const style = options.path
+       const axis = pathDirections.get(index)
+       if (cell.kind !== tool || cell.style !== style || cell.axis !== axis) {
+         next[index] = { level: cell.level, ...(cell.prop && { prop: cell.prop }), kind: tool, style, axis }
+       }
+-    } else if (cell.level && Object.hasOwn(tools, tool)) {
++    } else if (cell.level && !occupied.has(index) && Object.hasOwn(tools, tool)) {
+       const variant = tool === 'house' || tool === 'tower' ? options.height : undefined
+       const roof = tool === 'house' || tool === 'tower' ? options.roof : undefined
+       if (cell.kind !== tool || cell.variant !== variant || cell.roof !== roof) {
+@@ -151,9 +220,8 @@
+       if (cell.prop === undefined) return cell
+       const { prop, ...terrain } = cell
+       const item = catalogById.get(prop?.id)
+-      if (!item || !allowedSurface(item, cell.level) || ![0, 1, 2, 3].includes(prop.turn)
+-        || !Number.isInteger(prop.scale) || prop.scale < 0 || prop.scale >= scales.length) return terrain
+-      return cell
++      if (!item?.real || !allowedSurface(item, cell.level) || ![0, 1, 2, 3].includes(prop.turn)) return terrain
++      return { ...terrain, prop: { ...prop, scale: modelScaleIndex(item, prop.scale) } }
+     })
+     return { cells, hour: Math.min(24, Math.max(0, saved.hour)) }
+   } catch {
+diff -ruN a/src/scale.mjs b/src/scale.mjs
+--- a/src/scale.mjs	2026-11-30 10:20:14
++++ b/src/scale.mjs	2026-11-30 10:38:16
+@@ -66,6 +66,159 @@
+ export const BOAT_LENGTHS = { light: [12, 15], tower: [30, 40] }
+ export const POLEARM_LENGTH = [2.4, 3.0]
+ 
++const midpoint = ([min, max]) => (min + max) / 2
++
++// Mốc tính bằng mét. Cặp [cạnh, số mét] cho phép suy cạnh fit từ một cạnh chuẩn khác.
++export const MODEL_METRES = {
++  'rammed-earth-farmhouse-6432fc': BUILDING.singleStory.ridgeHeight,
++  'timber-tower-house-494243': 3 * BUILDING.timberTower.floorHeight,
++  'courtyard-residence-342ac2': 4 * BUILDING.singleStory.bayWidth,
++  'governor-s-audience-hall-a4d777': 5 * BUILDING.singleStory.bayWidth,
++  'ancestral-shrine-de7ed2': BUILDING.singleStory.ridgeHeight,
++  'market-stall-9d0b29': BUILDING.singleStory.bayWidth,
++  'market-drum-tower-f133f3': 3 * BUILDING.timberTower.floorHeight,
++  'raised-granary-287b40': 2 * BUILDING.singleStory.bayWidth,
++  'smithy-c5a4be': BUILDING.singleStory.ridgeHeight,
++  'stable-57d8b1': 2 * BUILDING.singleStory.bayWidth,
++  'wine-inn-a41b12': BUILDING.twoStory.ridgeHeight,
++  'water-trip-hammer-mill-c301d5': BUILDING.singleStory.ridgeHeight,
++  'windlass-well-ebc2fb': BUILDING.singleStory.porchHeight,
++  'terraced-rice-paddy-tile-abc89a': CELL,
++  'packed-earth-street-tile-dc6251': ROAD.width,
++  'stone-flagged-courtyard-tile-529c20': CELL,
++  'cua-va-song-cua': BUILDING.doubleDoor.height,
++  'lau-co': 3 * BUILDING.timberTower.floorHeight,
++  'chua-trung-hoa': 5 * BUILDING.singleStory.bayWidth,
++  'cung-dien-nho': 5 * BUILDING.singleStory.bayWidth,
++  'thap-phat': BUILDING.timberTower.maxFloors * BUILDING.timberTower.floorHeight,
++  'pho-co-trung-hoa': BUILDING.twoStory.ridgeHeight,
++  'fantasy02': 5 * BUILDING.singleStory.bayWidth,
++  'fantasy03': 4 * BUILDING.timberTower.floorHeight,
++  'fantasy06': 6 * BUILDING.singleStory.bayWidth,
++  'city-gate-77d012': 4 * BUILDING.singleStory.bayWidth,
++  'city-wall-run-1f4c31': ['h', FORTIFICATION.brickWall.height],
++  'wall-watchtower-721547': 3 * BUILDING.timberTower.floorHeight,
++  'wall-corner-tower-524c61': FORTIFICATION.brickWall.height + FORTIFICATION.cornerTower.heightAboveWall[1],
++  'signal-beacon-tower-9c0d1a': 12,
++  'que-pillar-tower-40d7f3': 6,
++  'camp-gate-2de13f': 2 * BUILDING.singleStory.bayWidth,
++  'stake-palisade-run-548617': CELL,
++  'wattle-fence-run-703830': CELL,
++  'commander-s-tent-c8b8b5': 8,
++  'soldiers-tent-4bd5b9': 4,
++  'tuong-thanh-binh-dao': ['h', 8],
++  'traction-trebuchet-1e5d18': midpoint(TREBUCHET.height),
++  'mounted-bed-crossbow-edb36f': 5,
++  'wooden-trebuchet-sortie': midpoint(TREBUCHET.height),
++  'wooden_trebuchet': midpoint(TREBUCHET.height),
++  'ballista': 4,
++  'xyz_homework_ballista': 4,
++  'catapult_and_its_history_in_the_form_of_diagrams': 18,
++  'han-weapon-rack-b51a33': 2,
++  'ji-halberd-1257ef': 2.8,
++  'dao-trang-tri': 1.2,
++  'kich-trung-hoa': 2.8,
++  'gia-vu-khi': 1.25,
++  'giao': midpoint(POLEARM_LENGTH),
++  'kich-hai-luoi': 2.8,
++  'dai-dao': 2,
++  'dao-luoi-cong': 1.2,
++  'chuy-dau-da-giac': 0.8,
++  'vu-khi-tong-hop': 6,
++  '10_bows_and_cross_bows': 8,
++  'bow_and_arrows': 1.2,
++  'chinese_dao_from_song_dynasty_sword': 0.95,
++  'katana': 1.05,
++  'kosue4554-sword-4474': 1,
++  'lazarosv-bow-4525': 1.5,
++  'low-poly_arrow_v2.0': 0.8,
++  'old_dadao': 1.1,
++  'pil_i_fjell': 0.8,
++  'pixellabs-tribal-spear-4969': POLEARM_LENGTH[0],
++  'quiver_and_arrows': 0.85,
++  'quiver_for_arrows': 0.65,
++  'repeating_crossbow': 0.75,
++  'thai_bow_lowpoly__by_po0m': 1.5,
++  'ultra_low_poly_well-worn_blade': 0.95,
++  'war_crossbow': 1.15,
++  'weapon_rack': 2,
++  'hooked-blade-ea78f4': 1,
++  'toothed-blade-a270d3': 1,
++  'weapon-rack-082d7f': 1.5,
++  'weapon-rack-eb5fe6': 1.5,
++  'weapon-rack-962f74': 1.5,
++  'yumi-bow-and-quiver-e30b4a': 2.2,
++  'splitting-axe-in-a-afd1d5': 1.2,
++  'yari-spear-e72c1f': 2.6,
++  'bolas-0c9b40': 0.8,
++  'recurve-hunting-bow-2903c8': 1.3,
++  'flail-be37b2': 1,
++  'bow-9a225d': 1.35,
++  'sword-0e681b': 0.9,
++  'fist-weapon-5d3146': 0.2,
++  'lost-adventurer-sword-29493c': 1.1,
++  'crossbow-59750a': 0.9,
++  'hand-axe-cee9e7': 0.55,
++  'hand-crossbow-77a4c7': 0.4,
++  'arming-sword-401972': 1,
++  'arming-sword-ab8738': 1,
++  'spear-e9824e': midpoint(POLEARM_LENGTH),
++  'stiletto-dagger-a3d1eb': 0.4,
++  'sword-11907e': 1,
++  'club-and-mace-34b88c': 0.75,
++  'katana-in-scabbard-4b6ffb': 1.05,
++  'jewelled-dagger-38f556': 0.35,
++  'axe-b545d6': 0.75,
++  'string-bow-6ae03c': 1.2,
++  'hoplite-shield-and-spear-99f18f': 2.8,
++  'army-supply-cart-8cc498': midpoint(CART.length),
++  'ox-cart-c12bca': midpoint(CART.length),
++  'official-s-horse-carriage-90d177': midpoint(CART.length),
++  'barded-war-horse-6e921e': ['d', HORSE.length],
++  'two-horse-chariot-ef39c3': midpoint(CART.length),
++  'xe-ngua-conestoga': midpoint(CART.length),
++  'bamboo-grove-clump-7c747d': midpoint(TREE_HEIGHTS.bamboo),
++  'weeping-willow-55e38c': midpoint(TREE_HEIGHTS.willow),
++  'chinese-scholar-tree-059fce': 13,
++  'jujube-tree-0e69dd': 6,
++  'lacquer-tree-6b8e43': 8,
++  'mulberry-tree-032f4e': 7,
++  'orchard-peach-tree-d20545': 4,
++  'twisted-pine-on-a-525dc7': midpoint(TREE_HEIGHTS.pine),
++  'village-elm-310fe2': 15,
++  'karst-limestone-peak-ee1b76': 40,
++  'clay-wine-jar-8eea26': DECOR_HEIGHTS.vase,
++  'bronze-lamp-stand-59b9d2': 1.2,
++  'bamboo-notice-board-f1e26d': 2.2,
++  'faction-banner-pole-39835b': 4,
++  'grain-sheaf-stack-808486': 1.5,
++  'hemp-grain-sack-f91edc': 0.8,
++  'leather-forge-bellows-7f6d42': 1.2,
++  'silkworm-tray-rack-bf6067': 1.8,
++  'stone-guardian-beast-663ee9': 2,
++  'war-drum-on-a-5fdf9d': 2.4,
++  'strategy-table-882a29': 0.8,
++  'cay-bo-01': 21,
++  'cay-bo-02': 18,
++  'cay-bo-03': 14,
++  'cay-bo-04': 11,
++  'cay-bo-05': 14,
++  'cay-bo-06': 12,
++  'cay-bo-07': 9,
++  'cay-bo-08': 3,
++  'cay-da': midpoint(TREE_HEIGHTS.banyan),
++  'cay-9-loai': 21,
++  'arched-stone-bridge-9474cf': 3 * midpoint(STONE_BRIDGE.span),
++  'river-barge-9b9f3d': midpoint(BOAT_LENGTHS.light),
++  'lau-thuyen-nam-han': midpoint(BOAT_LENGTHS.tower),
++  'thuyen-nhe-dai-viet': midpoint(BOAT_LENGTHS.light),
++  'chinese_junk_ship_a': BOAT_LENGTHS.tower[0],
++  'chinese_junk_ship_b': BOAT_LENGTHS.tower[0],
++}
++// Hai bản dựng đã dùng mét ở nguồn.
++export const MODEL_SOURCE_SCALE = { 'thanh-tri-trung-hoa': 1, 'xe-pha-cong-sortie': 1 }
++export const MODEL_VARIATION = 0.2
++
+ export const CAMERA = {
+   near: 0.1, far: 2000, minDistance: 3, maxDistance: 600, defaultDistance: 265, defaultTargetOffset: 48,
+   fov: 46, azimuth: 0.48, pitch: 0.74, minPitch: 0.12, maxPitch: 1.45,
+@@ -92,9 +245,9 @@
+   [295, -265, 84], [350, -140, 54], [-240, 225, 54], [265, 195, 48],
+ ]
+ export const PEAK_BASE_HEIGHT = -4
+-export const PROP_ANCHOR = { landLift: 0.008, waterSink: 0.05, minFallbackHeight: 1.5, minModelExtent: 0.001 }
++export const PROP_ANCHOR = { landLift: 0.008, waterSink: 0.05 }
+ 
+-// Kích thước gốc của mẫu xe trong kho, trước khi áp span của catalog.
++// Kích thước gốc của mẫu xe trong kho, trước khi áp tỉ lệ của catalog.
+ export const WAGON_MODEL = {
+   wheel: [0.35, 0.35, 0.16],
+   wheelX: 0.9, wheelY: 0.35, axles: [-1.31, 1.59],
+diff -ruN a/src/wagon.mjs b/src/wagon.mjs
+--- a/src/wagon.mjs	1970-01-01 08:00:00
++++ b/src/wagon.mjs	2026-11-30 10:38:16
+@@ -0,0 +1,36 @@
++import { WAGON_MODEL as wagon } from './scale.mjs'
++
++// Mẫu trưng bày của xe trong sortie/src/demo.js.
++export function sortieWagon(THREE, wood) {
++  const root = new THREE.Group()
++  const roof = new THREE.MeshStandardMaterial({ color: 0x614c36, roughness: 0.94 })
++  const iron = new THREE.MeshStandardMaterial({ color: 0x595c60, roughness: 0.94 })
++  const { sideRail, upright, spoke, beam, tip } = wagon
++  const wheel = new THREE.CylinderGeometry(...wagon.wheel, 12)
++  const unitBox = new THREE.BoxGeometry(1, 1, 1)
++  function part(geometry, material, x, y, z) {
++    const object = new THREE.Mesh(geometry, material)
++    object.position.set(x, y, z)
++    root.add(object)
++    return object
++  }
++  function block(material, x, y, z, w, h, d) {
++    const object = part(unitBox, material, x, y, z)
++    object.scale.set(w, h, d)
++    return object
++  }
++  for (const side of [-1, 1]) {
++    block(wood, side * sideRail.x, sideRail.y, sideRail.z, ...sideRail.size)
++    block(roof, side * wagon.roof.x, wagon.roof.y, wagon.roof.z, ...wagon.roof.size).rotation.z = -side * 0.38
++    for (const z of wagon.axles) {
++      block(wood, side * upright.x, upright.y, z, ...upright.size)
++      part(wheel, wood, side * wagon.wheelX, wagon.wheelY, z).rotation.z = Math.PI / 2
++      for (const angle of [0, Math.PI / 2]) {
++        block(iron, side * wagon.wheelX, spoke.y, z, ...spoke.size).rotation.x = angle
++      }
++    }
++  }
++  block(wood, 0, beam.y, beam.z, ...beam.size)
++  block(iron, 0, tip.y, tip.z, ...tip.size)
++  return root
++}
+diff -ruN a/src/world.js b/src/world.js
+--- a/src/world.js	2026-11-30 10:20:14
++++ b/src/world.js	2026-11-30 10:38:16
+@@ -1,12 +1,14 @@
+ import * as THREE from 'three'
+ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+ import { clone } from 'three/addons/utils/SkeletonUtils.js'
+-import { allowedSurface, catalogById, scales } from './catalog.mjs'
++import { catalogById, modelScale } from './catalog.mjs'
++import { modelBounds } from './model-bounds.mjs'
++import { sortieWagon } from './wagon.mjs'
+ import { loadModelFile } from './model-loader.js'
+-import { adjacent, area, coord, depth, heights, inBounds, indexOf, position, size, strokeLine, width } from './rules.mjs'
++import { adjacent, area, coord, depth, heights, inBounds, indexOf, modelPlacement, position, size, strokeLine, width } from './rules.mjs'
+ import {
+   BACKGROUND_PEAKS, BUILDING, CAMERA, FOG, FORTIFICATION, houseDimensions, LEGACY, LEGACY_CELL, MAP_DEPTH, MAP_WIDTH,
+-  PEAK_BASE_HEIGHT, PROP_ANCHOR, SCATTER_LIMITS, SHADOW, TEMP_WALL, TERRAIN, WAGON_MODEL, WATER, WATER_LEVEL,
++  PEAK_BASE_HEIGHT, PROP_ANCHOR, SCATTER_LIMITS, SHADOW, TEMP_WALL, TERRAIN, WATER, WATER_LEVEL,
+ } from './scale.mjs'
+ import house from '../../polyfork-3kingdoms/rammed-earth-farmhouse-6432fc.glb'
+ import tower from '../../polyfork-3kingdoms/wall-watchtower-721547.glb'
+@@ -55,8 +57,8 @@
+   return instance
+ }
+ 
+-function normalize(assetScene) {
+-  const bounds = new THREE.Box3().setFromObject(assetScene)
++function normalize(assetScene, exact = false) {
++  const bounds = exact ? modelBounds(THREE, assetScene) : new THREE.Box3().setFromObject(assetScene)
+   if (bounds.isEmpty()) throw new Error('Mô hình không có hình học')
+   const midpoint = bounds.getCenter(new THREE.Vector3())
+   assetScene.position.sub(new THREE.Vector3(midpoint.x, bounds.min.y, midpoint.z))
+@@ -85,39 +87,12 @@
+   ['clay-wine-jar-8eea26', 'jar'],
+ ])
+ 
+-// Decorative version of the wagon from sortie/src/demo.js.
+-function sortieWagon() {
+-  const root = new THREE.Group()
+-  const roof = mat(0x614c36)
+-  const iron = mat(0x595c60)
+-  const wagon = WAGON_MODEL
+-  const { sideRail, upright, spoke, beam, tip } = wagon
+-  const wheel = new THREE.CylinderGeometry(...wagon.wheel, 12)
+-  for (const side of [-1, 1]) {
+-    block(root, woodMat, side * sideRail.x, sideRail.y, sideRail.z, ...sideRail.size)
+-    block(root, roof, side * wagon.roof.x, wagon.roof.y, wagon.roof.z, ...wagon.roof.size).rotation.z = -side * 0.38
+-    for (const z of wagon.axles) {
+-      block(root, woodMat, side * upright.x, upright.y, z, ...upright.size)
+-      mesh(root, wheel, woodMat, side * wagon.wheelX, wagon.wheelY, z).rotation.z = Math.PI / 2
+-      for (const angle of [0, Math.PI / 2]) {
+-        block(root, iron, side * wagon.wheelX, spoke.y, z, ...spoke.size).rotation.x = angle
+-      }
+-    }
+-  }
+-  block(root, woodMat, 0, beam.y, beam.z, ...beam.size)
+-  block(root, iron, 0, tip.y, tip.z, ...tip.size)
+-  return root
+-}
+-
+-function configureProp(object, model, placement, index, level) {
++function configureProp(object, placement, index, level) {
+   const item = catalogById.get(placement.id)
+   const [x, z] = position(...coord(index))
+-  const maxHeight = item.height ?? Math.max(PROP_ANCHOR.minFallbackHeight, item.span * 1.45)
+-  const scale = Math.min(item.span / Math.max(model.size.x, model.size.z, PROP_ANCHOR.minModelExtent),
+-    maxHeight / Math.max(model.size.y, PROP_ANCHOR.minModelExtent)) * scales[placement.scale]
+   object.position.set(x, level ? heights[level] + PROP_ANCHOR.landLift : WATER_LEVEL - PROP_ANCHOR.waterSink, z)
+   object.rotation.y = placement.turn * Math.PI / 2
+-  object.scale.setScalar(scale)
++  object.scale.setScalar(modelScale(item, placement.scale))
+ }
+ 
+ function coloredHouse(model, roof) {
+@@ -711,7 +686,7 @@
+   const terrain = mesh(scene, new THREE.BufferGeometry(), terrainMaterial, 0, 0, 0)
+   const structures = new THREE.Group()
+   const props = new THREE.Group()
+-  const propBounds = new Map()
++  const renderedProps = new Map()
+   scene.add(structures, props)
+   const ghostMaterial = new THREE.MeshBasicMaterial({
+     color: 0xdae7ac, transparent: true, opacity: 0.48, depthWrite: false, side: THREE.DoubleSide,
+@@ -789,23 +764,27 @@
+   resize()
+ 
+   function updateProps() {
+-    props.clear()
+-    propBounds.clear()
++    for (const [index, entry] of renderedProps) {
++      if (cells[index].prop === entry.saved && cells[index].level === entry.level) continue
++      props.remove(entry.object)
++      renderedProps.delete(index)
++    }
+     cells.forEach((cell, index) => {
+       const saved = cell.prop
+-      if (!saved) return
++      if (!saved || renderedProps.has(index)) return
+       const model = propModels.get(saved.id)
+       if (!model) {
+         if (!failedProps.has(saved.id)) ensureProp(saved.id).catch(() => {})
+         return
+       }
+       const object = clone(model.normalized)
+-      configureProp(object, model, saved, index, cell.level)
++      configureProp(object, saved, index, cell.level)
+       props.add(object)
+       object.updateMatrix()
+       const { x, y, z } = model.size
+       const bounds = new THREE.Box3(new THREE.Vector3(-x / 2, 0, -z / 2), new THREE.Vector3(x / 2, y, z / 2))
+-      propBounds.set(index, bounds.applyMatrix4(object.matrix))
++      bounds.applyMatrix4(object.matrix)
++      renderedProps.set(index, { saved, level: cell.level, object, bounds })
+     })
+     renderer.shadowMap.needsUpdate = true
+   }
+@@ -817,9 +796,10 @@
+     const task = Promise.resolve().then(async () => {
+       const item = catalogById.get(id)
+       const name = nativeModels.get(id)
+-      const model = name ? models[name] : item.builtIn
+-        ? normalize(sortieWagon())
+-        : normalize((await loader.parseAsync(await loadModelFile(id), '')).scene)
++      const source = name ? models[name].normalized.clone() : item.builtIn
++        ? sortieWagon(THREE, woodMat)
++        : (await loader.parseAsync(await loadModelFile(id), '')).scene
++      const model = normalize(source, true)
+       propModels.set(id, model)
+       updateProps()
+       updateHighlight()
+@@ -837,7 +817,9 @@
+     const indices = gesture?.action === 'draw' ? gesture.indices : focused === null ? [] : [focused]
+     const index = indices.at(-1)
+     const item = mode === 'model' && placement ? catalogById.get(placement.id) : null
+-    const invalid = item && index !== undefined && !allowedSurface(item, cells[index].level)
++    const target = item && index !== undefined ? modelPlacement(cells, index, placement) : null
++    const invalid = Boolean(target?.issue)
++    const preview = target?.indices ?? indices
+     const model = item && propModels.get(item.id)
+     if ((model ? item.id : null) !== ghostId) {
+       if (ghost) scene.remove(ghost)
+@@ -854,12 +836,12 @@
+     }
+     if (ghost) {
+       ghost.visible = index !== undefined && !invalid && !orbitMode && !photoMode
+-      if (ghost.visible) configureProp(ghost, model, placement, index, cells[index].level)
++      if (ghost.visible) configureProp(ghost, placement, index, cells[index].level)
+     }
+-    highlight.visible = Boolean(cells.length && indices.length && !orbitMode && !photoMode)
++    highlight.visible = Boolean(cells.length && preview.length && !orbitMode && !photoMode)
+     if (!highlight.visible) return
+     highlight.geometry.dispose()
+-    highlight.geometry = previewGeometry(indices, cells)
++    highlight.geometry = previewGeometry(preview, cells)
+     const selectedColor = mode === 'erase' || mode === 'lower' || invalid ? 0xe99a77 : 0xe3f7a9
+     highlight.material.color.setHex(selectedColor)
+   }
+@@ -886,7 +868,7 @@
+       }
+     }
+     if (mode === 'erase') {
+-      for (const [index, bounds] of propBounds) {
++      for (const [index, { bounds }] of renderedProps) {
+         if (!raycaster.ray.intersectBox(bounds, hitProp)) continue
+         const dist = raycaster.ray.origin.distanceToSquared(hitProp)
+         if (dist <= nearest) {
+diff -ruN a/test/catalog.test.mjs b/test/catalog.test.mjs
+--- a/test/catalog.test.mjs	1970-01-01 08:00:00
++++ b/test/catalog.test.mjs	2026-11-30 10:38:16
+@@ -0,0 +1,130 @@
++import assert from 'node:assert/strict'
++import test from 'node:test'
++import bounds from '../tools/kich-thuoc-glb.json' with { type: 'json' }
++import { catalog, catalogById, defaultPlacement, dimensionAxes, modelScale, modelScales } from '../src/catalog.mjs'
++import { depth, footprint, indexOf, modelPlacement, paint, restore, width } from '../src/rules.mjs'
++
++test('catalog entries have measured bounds, three positive real dimensions and a fit axis', () => {
++  assert.equal(Object.keys(bounds).length, catalog.length)
++  for (const item of catalog) {
++    assert.ok(Object.hasOwn(dimensionAxes, item.fit), item.id)
++    for (const [dimension, axis] of Object.entries(dimensionAxes)) {
++      assert.ok(Number.isFinite(bounds[item.id]?.[axis]) && bounds[item.id][axis] > 0, item.id)
++      assert.ok(Number.isFinite(item.real?.[dimension]) && item.real[dimension] > 0, item.id)
++    }
++  }
++})
++
++test('uniform scaling matches the fit dimension and keeps the GLB aspect ratio', () => {
++  for (const item of catalog) {
++    const raw = bounds[item.id]
++    const scale = modelScale(item, defaultPlacement.scale)
++    const fitAxis = dimensionAxes[item.fit]
++    assert.ok(Math.abs(raw[fitAxis] * scale / item.real[item.fit] - 1) <= 0.02, item.id)
++    for (const [dimension, axis] of Object.entries(dimensionAxes)) {
++      assert.ok(Math.abs(raw[axis] * scale / item.real[dimension] - 1) < 1e-10, item.id + ' ' + dimension)
++    }
++  }
++})
++
++test('horse, gate, tower ship, halberds and banyan meet their reference sizes', () => {
++  const landmarks = [
++    ['barded-war-horse-6e921e', 'h', 2, 2.6],
++    ['city-gate-77d012', 'w', 15, Infinity],
++    ['lau-thuyen-nam-han', 'd', 25, 45],
++    ['ji-halberd-1257ef', 'h', 2.2, 3.2],
++    ['kich-trung-hoa', 'h', 2.2, 3.2],
++    ['kich-hai-luoi', 'h', 2.2, 3.2],
++    ['cay-da', 'h', 12, 22],
++  ]
++  for (const [id, dimension, min, max] of landmarks) {
++    const item = catalogById.get(id)
++    const actual = bounds[id][dimensionAxes[dimension]] * modelScale(item, defaultPlacement.scale)
++    assert.ok(actual >= min && actual <= max, id + ': ' + actual)
++  }
++})
++
++test('only natural models with vary can change size by up to twenty percent', () => {
++  for (const item of catalog) {
++    if (item.vary) {
++      assert.equal(item.group, 'scenery')
++      assert.equal(item.vary, 0.2)
++      assert.deepEqual(modelScales(item), [0.8, 0.9, 1, 1.1, 1.2])
++      const base = modelScale(item, defaultPlacement.scale)
++      assert.ok(Math.abs(modelScale(item, 0) / base - 0.8) < 1e-10)
++      assert.ok(Math.abs(modelScale(item, 4) / base - 1.2) < 1e-10)
++    } else {
++      assert.equal(modelScale(item, 4), modelScale(item, defaultPlacement.scale))
++    }
++  }
++  assert.equal(catalogById.get('packed-earth-street-tile-dc6251').vary, undefined)
++})
++
++const tile = indexOf(20, 20)
++const grid = level => Array.from({ length: width * depth }, () => ({ level }))
++const placement = (id, turn = 0, scale = defaultPlacement.scale) => ({ prop: { id, turn, scale } })
++const gate = placement('city-gate-77d012')
++const ship = placement('lau-thuyen-nam-han')
++const sizeOf = (...args) => footprint(...args).indices
++
++test('footprints include intersected cells, rotate with the model and detect the map edge', () => {
++  for (const turn of [0, 1]) {
++    assert.equal(sizeOf(tile, { w: 9, d: 5 }, turn).length, 9)
++  }
++  assert.deepEqual(sizeOf(tile, { w: 9, d: 3 }, 0), [tile - 1, tile, tile + 1])
++  assert.deepEqual(sizeOf(tile, { w: 9, d: 3 }, 1), [tile - width, tile, tile + width])
++  assert.deepEqual(sizeOf(tile, { w: 4, d: 4 }, 0), [tile])
++  assert.equal(footprint(0, { w: 9, d: 5 }, 1).outside, true)
++})
++
++test('a footprint checks the whole surface and blocks models, buildings and water paths', () => {
++  const land = grid(1)
++  const water = grid(0)
++  const { indices: shipCells } = modelPlacement(water, tile, ship.prop)
++  assert.ok(shipCells.length > 1)
++  assert.equal(modelPlacement(water, 0, ship.prop).issue, 'bounds')
++  assert.equal(modelPlacement(land, tile, ship.prop).issue, 'surface')
++  const remote = shipCells.find(index => index !== tile)
++  water[remote] = { level: 1 }
++  assert.equal(paint(water, 'model', [tile], ship), water)
++  water[remote] = { level: 0, kind: 'path' }
++  assert.equal(modelPlacement(water, tile, ship.prop).issue, 'occupied')
++
++  const { indices } = modelPlacement(land, tile, gate.prop)
++  land[indices[0]] = { level: 0 }
++  assert.equal(modelPlacement(land, tile, gate.prop).issue, 'surface')
++  land[indices[0]] = { level: 1, kind: 'house' }
++  assert.equal(modelPlacement(land, tile, gate.prop).issue, 'occupied')
++  land[indices[0]] = { level: 1, kind: 'path' }
++  const placed = paint(land, 'model', [tile], gate)
++  assert.equal(placed[tile].prop.id, gate.prop.id)
++  assert.equal(paint(placed, 'model', [tile + 1], gate), placed)
++  assert.equal(paint(placed, 'wall', [indices[0]], {}), placed)
++})
++
++test('an entire model can be erased or invalidated from a non-anchor cell', () => {
++  const land = grid(1)
++  const { indices } = modelPlacement(land, tile, gate.prop)
++  const placed = paint(land, 'model', [tile, tile + 1], gate)
++  assert.equal(placed[tile + 1].prop, undefined)
++  const erased = paint(placed, 'erase', [indices[0], tile], {})
++  assert.deepEqual(erased, land)
++  // The earlier snapshots still represent valid undo and redo states.
++  assert.equal(modelPlacement(placed, indices[0], gate.prop).issue, 'occupied')
++  assert.equal(modelPlacement(erased, tile, gate.prop).issue, undefined)
++  assert.equal(placed[tile].prop.id, gate.prop.id)
++
++  const lowered = paint(placed, 'lower', [indices[0]], {})
++  assert.equal(lowered[tile].prop, undefined)
++  assert.equal(lowered[indices[0]].level, 0)
++})
++
++test('restoring a legacy fixed model keeps the anchor and ignores its old scale index', () => {
++  const land = grid(1)
++  land[tile].prop = { ...gate.prop, scale: 4 }
++  const saved = restore(JSON.stringify({ cells: land, hour: 12 }))
++  assert.ok(saved)
++  assert.deepEqual(saved.cells[tile].prop, gate.prop)
++  assert.equal(modelPlacement(saved.cells, tile + 1, gate.prop).issue, 'occupied')
++  assert.equal(land[tile].prop.scale, 4)
++})

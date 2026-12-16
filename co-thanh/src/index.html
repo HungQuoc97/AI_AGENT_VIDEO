@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Tạo hòn đảo, dựng phố cổ và ngắm thành dưới nắng chiều trong game xây dựng 3D.">
+  <title>Vạn Cảnh · Xây đảo cổ</title>
+  <style>/* GAME_CSS */</style>
+</head>
+<body>
+  <main class="game">
+    <div id="map" class="map" tabindex="0" aria-label="Đảo xây dựng 3D. Dùng các phím mũi tên để chọn ô và Enter để thao tác."></div>
+
+    <div id="interface" class="interface">
+      <header class="header">
+        <div class="brand">
+          <span class="seal" aria-hidden="true">景</span>
+          <div><h1>Vạn Cảnh</h1><span>ĐẢO THANH KHÊ</span></div>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="undo" class="icon-button" title="Hoàn tác (Ctrl/⌘ Z)" aria-label="Hoàn tác" disabled></button>
+          <button type="button" id="redo" class="icon-button" title="Làm lại (Ctrl/⌘ Shift Z)" aria-label="Làm lại" disabled></button>
+          <span class="separator"></span>
+          <button type="button" id="help" class="icon-button" title="Cách chơi" aria-label="Cách chơi"></button>
+          <button type="button" id="reset" class="icon-button" title="Tạo đảo mới" aria-label="Tạo đảo mới"></button>
+        </div>
+      </header>
+
+      <aside class="view-tools" aria-label="Góc nhìn">
+        <button type="button" id="orbit" class="icon-button" title="Chế độ camera (V)" aria-label="Chế độ camera" aria-pressed="false"></button>
+        <button type="button" id="zoom-in" class="icon-button" title="Phóng to" aria-label="Phóng to"></button>
+        <button type="button" id="zoom-out" class="icon-button" title="Thu nhỏ" aria-label="Thu nhỏ"></button>
+        <button type="button" id="recenter" class="icon-button" title="Góc nhìn mặc định" aria-label="Góc nhìn mặc định"></button>
+        <button type="button" id="photo" class="icon-button" title="Chế độ chụp ảnh (P)" aria-label="Chế độ chụp ảnh"></button>
+      </aside>
+
+      <div class="sky-control">
+        <div><label for="hour">Ánh sáng</label><output id="clock" for="hour">15:30</output></div>
+        <div class="sky-slider"><span id="sun" aria-hidden="true"></span><input id="hour" type="range" min="0" max="24" step="0.25" value="15.5"><span id="moon" aria-hidden="true"></span></div>
+      </div>
+
+      <div class="bottom">
+        <section class="palette" aria-label="Công cụ xây dựng">
+          <div class="palette-heading">
+            <div><strong id="tool-title">Nhà</strong><p id="tool-hint">Đang tải đảo…</p></div>
+            <div class="options" id="height-options">
+              <button type="button" id="height-down" aria-label="Giảm chiều cao">−</button><output id="levels">1 tầng</output><button type="button" id="height-up" aria-label="Tăng chiều cao">+</button>
+            </div>
+            <div class="swatches preset-options" id="preset-options" role="group" aria-label="Bộ màu công trình"></div>
+            <div class="options model-options" id="model-options" hidden>
+              <button type="button" id="model-rotate" title="Xoay 90° (R)" aria-label="Xoay mô hình 90 độ"></button>
+              <output id="model-angle" aria-label="Góc xoay">0°</output>
+              <label id="model-scale-label" for="model-scale" hidden>Cỡ</label>
+              <select id="model-scale" aria-label="Kích cỡ mô hình" hidden></select>
+            </div>
+            <button type="button" id="open-library" class="library-button" aria-pressed="false">
+              <span id="library-icon" aria-hidden="true"></span> Kho mô hình
+            </button>
+            <div class="options" id="terrain-options" role="group" aria-label="Bán kính cọ" hidden></div>
+            <div class="options" id="path-options" hidden>
+              <button type="button" data-path="dirt">Đất</button><button type="button" data-path="stone">Đá</button>
+            </div>
+          </div>
+          <div class="paint-options" id="paint-options" hidden>
+            <div class="options paint-slots" id="paint-slots" role="group" aria-label="Vùng màu"></div>
+            <input type="color" id="paint-color" title="Chọn màu tự do" aria-label="Chọn màu tự do">
+            <div class="swatches" id="paint-suggestions" role="group" aria-label="Màu gợi ý cho vùng đã chọn"></div>
+          </div>
+          <div class="brushes" id="brushes" role="group" aria-label="Bút vẽ"></div>
+        </section>
+        <footer><span id="saved">Lưu trên trình duyệt</span><span class="camera-hint">Chuột phải để xoay · Chuột giữa để di chuyển</span></footer>
+      </div>
+    </div>
+
+    <div id="photo-actions" class="photo-actions" hidden>
+      <button type="button" id="capture" class="photo-button">Chụp ảnh</button>
+      <button type="button" id="exit-photo" class="photo-button">Thoát chế độ ảnh</button>
+    </div>
+    <div id="notice" class="notice" role="status" hidden></div>
+
+    <dialog id="library-dialog" class="library" aria-labelledby="library-title">
+      <header class="library-header">
+        <div>
+          <p>ĐẢO THANH KHÊ</p>
+          <h2 id="library-title">Kho mô hình</h2>
+        </div>
+        <form method="dialog"><button type="submit" class="icon-button" id="close-library" aria-label="Đóng kho"></button></form>
+      </header>
+      <label for="model-search" class="sr-only">Tìm mô hình</label>
+      <input type="search" id="model-search" placeholder="Tìm chùa, xe công thành, nỏ…" autocomplete="off" autofocus>
+      <nav class="library-groups" id="library-groups" aria-label="Nhóm mô hình"></nav>
+      <div class="library-results">
+        <p id="library-count" role="status"></p>
+        <ul id="model-list"></ul>
+      </div>
+    </dialog>
+
+    <dialog id="help-dialog">
+      <form method="dialog">
+        <h2>Xây đảo Thanh Khê</h2>
+        <p>Chọn một bút ở thanh dưới rồi bấm hoặc kéo trực tiếp trên đảo. Khi vẽ nhà, vùng kéo là diện tích của công trình.</p>
+        <p>Mở <strong>Kho mô hình</strong> để tìm công trình, xe, vũ khí và cảnh quan. Chọn mẫu, xoay bằng <kbd>R</kbd>, rồi bấm một ô phù hợp để đặt. Bấm <kbd>0</kbd> để mở kho.</p>
+        <p>Vẽ đường nối hai tầng để tạo cầu thang. Vẽ đường qua một dải nước để nối hai bờ bằng cầu. Kéo tường thành một góc để thêm tháp ở chỗ gấp.</p>
+        <p>Bấm <kbd>C</kbd> để sơn. Chọn vùng và màu, rồi bấm hoặc kéo trên công trình. Giữ <kbd>Shift</kbd> khi bấm để sơn các công trình cùng loại nối liền nhau, giữ <kbd>Alt</kbd> để hút màu.</p>
+        <p>Giữ chuột phải để xoay, kéo chuột giữa để di chuyển. Giữ <kbd>Shift</kbd> khi nâng hoặc hạ đất để tạo dốc. Cuộn để thu phóng. Trên màn hình cảm ứng, bật chế độ camera rồi kéo để xoay.</p>
+        <p><kbd>1</kbd>–<kbd>9</kbd> đổi bút, <kbd>V</kbd> đổi chế độ camera, <kbd>P</kbd> mở chế độ ảnh. Bản đồ hỗ trợ các phím mũi tên và <kbd>Enter</kbd>.</p>
+        <p class="credit">Mô hình từ các kho Polyfork, Sortie, Thành Trì và Bạch Đằng trong workspace.</p>
+        <button type="submit">Về đảo</button>
+      </form>
+    </dialog>
+    <dialog id="reset-dialog">
+      <form method="dialog">
+        <h2>Tạo đảo mới?</h2>
+        <p>Bản đồ hiện tại sẽ nhường chỗ cho một đảo mới. Bạn có thể hoàn tác trong phiên này.</p>
+        <button type="submit" value="cancel" autofocus>Giữ đảo</button>
+        <button type="submit" value="reset">Tạo đảo</button>
+      </form>
+    </dialog>
+    <noscript>Hãy bật JavaScript để chơi Vạn Cảnh.</noscript>
+  </main>
+  <script>/* GAME_SCRIPT */</script>
+</body>
+</html>

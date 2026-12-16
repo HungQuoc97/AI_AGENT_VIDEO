@@ -1,0 +1,98 @@
+{
+  "luot": "VC-006-lan1",
+  "ve": "VC-006",
+  "vai": "dev",
+  "bat_dau": "2026-11-30T04:11:45.677Z",
+  "giay": 764,
+  "ma_thoat": 0,
+  "token": {
+    "input_tokens": 3141814,
+    "cached_input_tokens": 3037696,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 35071,
+    "reasoning_output_tokens": 11430
+  },
+  "so_lenh": 32,
+  "lenh_loi": 9,
+  "tep_doc": [
+    "README.md",
+    "YEU-CAU-v2.md",
+    "build.mjs",
+    "quy-trinh/kiem-chung-canh.mjs",
+    "quy-trinh/kiem-chung.mjs",
+    "quy-trinh/tra-loi/VC-006-lan1.md",
+    "src/catalog.mjs",
+    "src/game.css",
+    "src/index.html",
+    "src/main.js",
+    "src/model-loader.js",
+    "src/rules.mjs",
+    "src/scale.mjs",
+    "src/world.js",
+    "tools/read-glb.mjs"
+  ],
+  "tep_doi": [
+    {
+      "tep": "src/catalog.mjs",
+      "them": 23,
+      "bot": 0
+    },
+    {
+      "tep": "src/colors.mjs",
+      "them": 24,
+      "bot": 0
+    },
+    {
+      "tep": "src/game.css",
+      "them": 10,
+      "bot": 1
+    },
+    {
+      "tep": "src/index.html",
+      "them": 7,
+      "bot": 5
+    },
+    {
+      "tep": "src/main.js",
+      "them": 79,
+      "bot": 11
+    },
+    {
+      "tep": "src/rules.mjs",
+      "them": 126,
+      "bot": 8
+    },
+    {
+      "tep": "src/scale.mjs",
+      "them": 3,
+      "bot": 2
+    },
+    {
+      "tep": "src/world-colors.js",
+      "them": 209,
+      "bot": 0
+    },
+    {
+      "tep": "src/world.js",
+      "them": 216,
+      "bot": 107
+    },
+    {
+      "tep": "test/colors.test.mjs",
+      "them": 141,
+      "bot": 0
+    }
+  ],
+  "tep_codex_bao_sua": [
+    "src/catalog.mjs",
+    "src/colors.mjs",
+    "src/game.css",
+    "src/index.html",
+    "src/main.js",
+    "src/rules.mjs",
+    "src/scale.mjs",
+    "src/world-colors.js",
+    "src/world.js",
+    "test/colors.test.mjs"
+  ]
+}

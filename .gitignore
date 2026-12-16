@@ -2,6 +2,12 @@ node_modules/
 .DS_Store
 # repo ngoài, có .git riêng
 9router/
+BlendArMocap/
+blender-skills/
+freemocap/
+mcp-for-blender/
+rokoko-studio-live-blender/
+threejs-game-skills/
 # bản sao lưu cũ (dùng git tag/branch thay thế)
 _backup_*/
 # video test và file sinh ra

@@ -1,0 +1,1459 @@
+diff -ruN a/src/catalog.mjs b/src/catalog.mjs
+--- a/src/catalog.mjs	2026-11-30 11:11:45
++++ b/src/catalog.mjs	2026-11-30 11:14:54
+@@ -1,5 +1,6 @@
+ import bounds from '../tools/kich-thuoc-glb.json' with { type: 'json' }
+ import { catalogEntries } from './catalog-entries.mjs'
++import { SLOTS } from './colors.mjs'
+ import { MODEL_METRES, MODEL_SOURCE_SCALE } from './scale.mjs'
+ 
+ export { categories } from './catalog-entries.mjs'
+@@ -16,6 +17,28 @@
+   return { ...item, real }
+ })
+ export const catalogById = new Map(catalog.map(item => [item.id, item]))
++
++// slots: { roof: ['Roof', 'Tile'], timber: ['Wood'] }, theo tên material hoặc mesh.
++const colorKeywords = {
++  roof: /roof|tile|ngoi/,
++  timber: /wood|timber|beam|door/,
++  base: /stone|base|step/,
++  trim: /cloth|flag|banner|lantern/,
++  wall: /wall|brick/,
++}
++const normalizeName = name => name.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
++export function modelColorSlot(item, materialName = '', meshName = '') {
++  const names = [normalizeName(materialName), normalizeName(meshName)]
++  for (const name of names) {
++    const explicit = SLOTS.find(slot => item.slots?.[slot]?.some(label => normalizeName(label) === name))
++    if (explicit) return explicit
++  }
++  for (const name of names) {
++    const inferred = Object.keys(colorKeywords).find(slot => colorKeywords[slot].test(name))
++    if (inferred) return inferred
++  }
++  return 'wall'
++}
+ 
+ // Dùng lại chỉ số 0–4 của bản lưu cũ, với mặc định là 100%.
+ const scaleSteps = [-1, -0.5, 0, 0.5, 1]
+diff -ruN a/src/colors.mjs b/src/colors.mjs
+--- a/src/colors.mjs	1970-01-01 08:00:00
++++ b/src/colors.mjs	2026-11-30 11:13:17
+@@ -0,0 +1,24 @@
++export const SLOTS = ['roof', 'wall', 'timber', 'base', 'trim']
++export const DEFAULT_PRESET = 'ngoi-son'
++export const PRESETS = {
++  [DEFAULT_PRESET]: { name: 'Ngói son', roof: '#A4553F', wall: '#EDE3CC', timber: '#6E4630', base: '#9A9286', trim: '#C9473A' },
++  'luu-ly-luc': { name: 'Lưu ly lục', roof: '#4F8A6A', wall: '#E4D6B8', timber: '#9C3A2A', base: '#A39C8E', trim: '#D8A645' },
++  'hoang-cung': { name: 'Hoàng cung', roof: '#E6B94E', wall: '#8E2F25', timber: '#6B241B', base: '#D2CBBB', trim: '#3F6E8C' },
++  'thanh-gach-xam': { name: 'Thành gạch xám', roof: '#55585E', wall: '#A29E96', timber: '#5E4232', base: '#7E7A73', trim: '#B23A2F' },
++  'thanh-dat-nen': { name: 'Thành đất nện', roof: '#6A5240', wall: '#C29E70', timber: '#5A3D2A', base: '#8F7A60', trim: '#A8432F' },
++  'hoai-co': { name: 'Hoài cổ', roof: '#7D6E66', wall: '#D8D0C2', timber: '#5B5048', base: '#8D877E', trim: '#9C7F5B' },
++}
++
++export const isPreset = id => typeof id === 'string' && Object.hasOwn(PRESETS, id)
++export const isHexColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
++
++export function effectiveColor(cellOrProp, slot) {
++  const { colors, preset } = cellOrProp
++  if (isHexColor(colors?.[slot])) return colors[slot]
++  return PRESETS[isPreset(preset) ? preset : DEFAULT_PRESET][slot]
++}
++
++export function cleanColors(colors) {
++  const entries = SLOTS.filter(slot => isHexColor(colors?.[slot])).map(slot => [slot, colors[slot].toLowerCase()])
++  return entries.length ? Object.fromEntries(entries) : undefined
++}
+diff -ruN a/src/game.css b/src/game.css
+--- a/src/game.css	2026-11-30 11:11:45
++++ b/src/game.css	2026-11-30 11:18:12
+@@ -66,7 +66,13 @@
+ .swatches { display: flex; gap: 5px; }
+ .swatches button { width: 20px; height: 20px; padding: 0; border: 2px solid #f4e8d2; outline: 1px solid #b6a785; border-radius: 50%; background: var(--swatch); }
+ .swatches button[aria-pressed="true"] { outline: 2px solid #38594b; }
+-.brushes { display: grid; grid-template-columns: repeat(9,minmax(0,1fr)); gap: 5px; }
++.preset-options button { border-radius: 4px; width: 24px; height: 24px; }
++.paint-options { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; margin: 0 4px 9px; }
++.paint-slots { flex-wrap: wrap; }
++.paint-slots button { display: inline-flex; align-items: center; gap: 4px; }
++.paint-slots button::before { content: ''; width: .8em; height: .8em; border: 1px solid #92836c; border-radius: 2px; background: var(--swatch); }
++#paint-color { width: 29px; height: 28px; padding: 2px; border: 1px solid var(--line); border-radius: 4px; background: transparent; cursor: pointer; }
++.brushes { display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); gap: 5px; }
+ .brush {
+   position: relative; min-height: 62px; display: grid; justify-items: center; align-content: center; gap: 3px;
+   background: #ede0c6; border: 1px solid #95875d34; border-radius: 7px; font-weight: 650; font-size: .77rem; padding: 2px;
+@@ -105,6 +111,9 @@
+   .brush { font-size: .63rem; min-height: 46px; line-height: 1; }
+   .brush svg { width: 18px; height: 18px; }
+   .brush kbd, .camera-hint { display: none; }
++}
++@media (max-width: 480px) {
++  .brushes { grid-template-columns: repeat(5,minmax(0,1fr)); }
+ }
+ 
+ .library-button {
+diff -ruN a/src/index.html b/src/index.html
+--- a/src/index.html	2026-11-30 11:11:45
++++ b/src/index.html	2026-11-30 11:18:12
+@@ -46,11 +46,7 @@
+             <div class="options" id="height-options">
+               <button type="button" id="height-down" aria-label="Giảm chiều cao">−</button><output id="levels">1 tầng</output><button type="button" id="height-up" aria-label="Tăng chiều cao">+</button>
+             </div>
+-            <div class="swatches" id="roof-options" aria-label="Màu mái">
+-              <button type="button" data-roof="jade" style="--swatch:#61776c" title="Mái xanh" aria-label="Mái xanh"></button>
+-              <button type="button" data-roof="clay" style="--swatch:#ab6548" title="Mái đỏ" aria-label="Mái đỏ"></button>
+-              <button type="button" data-roof="stone" style="--swatch:#48504a" title="Mái đen hoặc tháp bằng" aria-label="Mái đen hoặc tháp bằng"></button>
+-            </div>
++            <div class="swatches preset-options" id="preset-options" role="group" aria-label="Bộ màu công trình"></div>
+             <div class="options model-options" id="model-options" hidden>
+               <button type="button" id="model-rotate" title="Xoay 90° (R)" aria-label="Xoay mô hình 90 độ"></button>
+               <output id="model-angle" aria-label="Góc xoay">0°</output>
+@@ -65,6 +61,11 @@
+               <button type="button" data-path="dirt">Đất</button><button type="button" data-path="stone">Đá</button>
+             </div>
+           </div>
++          <div class="paint-options" id="paint-options" hidden>
++            <div class="options paint-slots" id="paint-slots" role="group" aria-label="Vùng màu"></div>
++            <input type="color" id="paint-color" title="Chọn màu tự do" aria-label="Chọn màu tự do">
++            <div class="swatches" id="paint-suggestions" role="group" aria-label="Màu gợi ý cho vùng đã chọn"></div>
++          </div>
+           <div class="brushes" id="brushes" role="group" aria-label="Bút vẽ"></div>
+         </section>
+         <footer><span id="saved">Lưu trên trình duyệt</span><span class="camera-hint">Chuột phải để xoay · Chuột giữa để di chuyển</span></footer>
+@@ -100,6 +101,7 @@
+         <p>Chọn một bút ở thanh dưới rồi bấm hoặc kéo trực tiếp trên đảo. Khi vẽ nhà, vùng kéo là diện tích của công trình.</p>
+         <p>Mở <strong>Kho mô hình</strong> để tìm công trình, xe, vũ khí và cảnh quan. Chọn mẫu, xoay bằng <kbd>R</kbd>, rồi bấm một ô phù hợp để đặt. Bấm <kbd>0</kbd> để mở kho.</p>
+         <p>Vẽ đường nối hai tầng để tạo cầu thang. Vẽ đường qua một dải nước để nối hai bờ bằng cầu. Kéo tường thành một góc để thêm tháp ở chỗ gấp.</p>
++        <p>Bấm <kbd>C</kbd> để sơn. Chọn vùng và màu, rồi bấm hoặc kéo trên công trình. Giữ <kbd>Shift</kbd> khi bấm để sơn các công trình cùng loại nối liền nhau, giữ <kbd>Alt</kbd> để hút màu.</p>
+         <p>Giữ chuột phải để xoay, kéo chuột giữa để di chuyển. Giữ <kbd>Shift</kbd> khi nâng hoặc hạ đất để tạo dốc. Cuộn để thu phóng. Trên màn hình cảm ứng, bật chế độ camera rồi kéo để xoay.</p>
+         <p><kbd>1</kbd>–<kbd>9</kbd> đổi bút, <kbd>V</kbd> đổi chế độ camera, <kbd>P</kbd> mở chế độ ảnh. Bản đồ hỗ trợ các phím mũi tên và <kbd>Enter</kbd>.</p>
+         <p class="credit">Mô hình từ các kho Polyfork, Sortie, Thành Trì và Bạch Đằng trong workspace.</p>
+diff -ruN a/src/main.js b/src/main.js
+--- a/src/main.js	2026-11-30 11:11:45
++++ b/src/main.js	2026-11-30 11:22:24
+@@ -1,11 +1,12 @@
+-import { isTerrainTool, modelPlacement, newIsland, paint, restore, terrainBrush, terrainTouchesStructure, tools } from './rules.mjs'
++import { isBuilding, isTerrainTool, modelPlacement, newIsland, paint, restore, sampleColor, terrainBrush, terrainTouchesStructure, tools } from './rules.mjs'
++import { DEFAULT_PRESET, PRESETS, SLOTS } from './colors.mjs'
+ import { TERRAIN } from './scale.mjs'
+ import { createWorld } from './world.js'
+ import { catalog, catalogById, categories, defaultPlacement, modelScales } from './catalog.mjs'
+ 
+ const byId = id => document.getElementById(id)
+ const storageKey = 'van-canh-v2'
+-const ids = Object.keys(tools)
++const shortcuts = new Map(Object.keys(tools).map((id, index) => [id === 'paint' ? 'c' : String(index + 1), id]))
+ const icons = {
+   house: '<path d="M2 11 12 4l10 7M5 10v10h14V10M10 20v-6h4v6"/>',
+   wall: '<path d="M3 9h3V6h3v3h3V6h3v3h3V6h3v14H3zM3 14h18m-15 3h3m5 0h3"/>',
+@@ -16,6 +17,7 @@
+   tree: '<path d="M12 22v-8m-3 0a4 4 0 0 1-3-6 6 6 0 0 1 12 0 4 4 0 0 1-3 6z"/>',
+   decor: '<path d="M12 21v-7m-5 7h10M9 6c-2-4 6-4 6 0 4-1 5 4 2 5 2 3-2 5-5 3-3 2-7 0-5-3-3-1-2-6 2-5z"/><circle cx="12" cy="9" r="1"/>',
+   erase: '<path d="m3 14 10-10a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-9 9H8zM8 9l8 8m-5 3h10"/>',
++  paint: '<path d="M3 4h13v6H3zM16 7h4v6h-8v3m-2 0h4v5h-4z"/>',
+   undo: '<path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10"/>',
+   redo: '<path d="m15 5 5 5-5 5m5-5H10a5 5 0 0 0 0 10"/>',
+   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.7 2.2c-.9.5-1.2 1-1.2 2.3M12 16.7h.01"/>',
+@@ -53,7 +55,10 @@
+ const badModels = new Set()
+ const undo = []
+ const redo = []
+-const options = { height: 1, roof: 'jade', path: 'dirt', radius: TERRAIN.defaultBrushRadius }
++const options = { height: 1, preset: DEFAULT_PRESET, path: 'dirt', radius: TERRAIN.defaultBrushRadius }
++const slotNames = { roof: 'Mái', wall: 'Tường', timber: 'Gỗ', base: 'Chân đá', trim: 'Trang trí' }
++const paintColors = Object.fromEntries(SLOTS.map(slot => [slot, PRESETS[DEFAULT_PRESET][slot].toLowerCase()]))
++let paintSlot = 'roof'
+ let terrainWarning = false
+ const radiusButtons = TERRAIN.brushRadii.map(radius => {
+   const button = document.createElement('button')
+@@ -77,6 +82,59 @@
+ const groupButtons = new Map()
+ let activeGroup = 'all'
+ 
++function optionButton(parent, label, onClick) {
++  const button = document.createElement('button')
++  button.type = 'button'
++  button.title = label
++  button.setAttribute('aria-label', label)
++  button.addEventListener('click', onClick)
++  byId(parent).append(button)
++  return button
++}
++
++const presetButtons = Object.entries(PRESETS).map(([id, preset]) => {
++  const button = optionButton('preset-options', preset.name, () => {
++    options.preset = id
++    refresh()
++  })
++  button.dataset.preset = id
++  button.style.setProperty('--swatch', `linear-gradient(155deg, ${preset.roof} 50%, ${preset.wall} 50%)`)
++  return [id, button]
++})
++const slotButtons = SLOTS.map(slot => {
++  const button = optionButton('paint-slots', slotNames[slot], () => {
++    paintSlot = slot
++    refreshPaintOptions()
++  })
++  button.textContent = slotNames[slot]
++  button.dataset.slot = slot
++  return [slot, button]
++})
++const suggestedColors = Object.values(PRESETS).map(preset => {
++  const button = optionButton('paint-suggestions', preset.name, () => choosePaintColor(preset[paintSlot]))
++  return [preset, button]
++})
++const colorPicker = byId('paint-color')
++colorPicker.addEventListener('input', () => choosePaintColor(colorPicker.value))
++
++function choosePaintColor(color) {
++  paintColors[paintSlot] = color.toLowerCase()
++  refreshPaintOptions()
++}
++
++function refreshPaintOptions() {
++  if (colorPicker.value !== paintColors[paintSlot]) colorPicker.value = paintColors[paintSlot]
++  for (const [slot, button] of slotButtons) {
++    button.setAttribute('aria-pressed', String(slot === paintSlot))
++    button.style.setProperty('--swatch', paintColors[slot])
++  }
++  for (const [preset, button] of suggestedColors) {
++    const color = preset[paintSlot]
++    button.style.setProperty('--swatch', color)
++    button.setAttribute('aria-pressed', String(color.toLowerCase() === paintColors[paintSlot]))
++  }
++}
++
+ function notify(message, persistent = false) {
+   clearTimeout(noticeTimer)
+   const element = byId('notice')
+@@ -114,14 +172,16 @@
+   }
+   const structured = !orbit && (tool === 'house' || tool === 'tower')
+   byId('height-options').hidden = !structured
+-  byId('roof-options').hidden = !structured
++  byId('preset-options').hidden = orbit || !isBuilding(tool)
++  byId('paint-options').hidden = orbit || tool !== 'paint'
++  if (tool === 'paint') refreshPaintOptions()
+   byId('path-options').hidden = orbit || tool !== 'path'
+   byId('terrain-options').hidden = orbit || !isTerrainTool(tool)
+   for (const [radius, button] of radiusButtons) button.setAttribute('aria-pressed', String(radius === options.radius))
+   byId('levels').textContent = `${options.height} tầng`
+   byId('height-down').disabled = options.height === 1
+   byId('height-up').disabled = options.height === 3
+-  for (const node of document.querySelectorAll('[data-roof]')) node.setAttribute('aria-pressed', String(node.dataset.roof === options.roof))
++  for (const [id, button] of presetButtons) button.setAttribute('aria-pressed', String(id === options.preset))
+   for (const node of document.querySelectorAll('[data-path]')) node.setAttribute('aria-pressed', String(node.dataset.path === options.path))
+   byId('undo').disabled = !undo.length || !world
+   byId('redo').disabled = !redo.length || !world
+@@ -162,7 +222,16 @@
+   if (focus) byId('map').focus({ preventScroll: true })
+ }
+ 
+-function onStroke(indices, slope) {
++function onStroke(indices, { slope, connected, sample }) {
++  if (tool === 'paint') {
++    if (sample) {
++      const color = sampleColor(cells, indices[0], paintSlot)
++      if (color) choosePaintColor(color)
++    } else {
++      commit(paint(cells, 'paint', indices, { slot: paintSlot, color: paintColors[paintSlot], connected }))
++    }
++    return
++  }
+   if (tool === 'model') {
+     const index = indices.at(-1)
+     if (index === undefined || !readyModels.has(prop.id)) return
+@@ -306,16 +375,16 @@
+ }
+ search.addEventListener('input', showLibraryResults)
+ 
+-for (const [index, id] of ids.entries()) {
++for (const [key, id] of shortcuts) {
+   const button = document.createElement('button')
+   const { label, hint } = tools[id]
+   button.className = 'brush'
+   button.type = 'button'
+   button.dataset.tool = id
+-  button.title = `${label} (${index + 1}) · ${hint}`
++  button.title = `${label} (${key.toUpperCase()}) · ${hint}`
+   button.setAttribute('aria-label', label)
+   button.disabled = true
+-  button.innerHTML = `${icon(id)}<span>${label}</span><kbd aria-hidden="true">${index + 1}</kbd>`
++  button.innerHTML = `${icon(id)}<span>${label}</span><kbd aria-hidden="true">${key.toUpperCase()}</kbd>`
+   button.addEventListener('click', () => select(id))
+   byId('brushes').append(button)
+   buttons.set(id, button)
+@@ -345,7 +414,6 @@
+ })
+ byId('height-down').addEventListener('click', () => setHeight(-1))
+ byId('height-up').addEventListener('click', () => setHeight(1))
+-for (const node of document.querySelectorAll('[data-roof]')) node.addEventListener('click', () => { options.roof = node.dataset.roof; refresh() })
+ for (const node of document.querySelectorAll('[data-path]')) node.addEventListener('click', () => { options.path = node.dataset.path; refresh() })
+ byId('hour').addEventListener('input', event => setHour(Number(event.target.value)))
+ byId('hour').addEventListener('change', save)
+@@ -363,7 +431,7 @@
+   if (event.repeat || event.target.matches?.('input, select')) return
+   if (key === 'p' || (key === 'escape' && photo)) setPhoto(!photo)
+   if (photo) return
+-  if (ids[Number(key) - 1]) select(ids[Number(key) - 1])
++  if (shortcuts.has(key)) select(shortcuts.get(key))
+   if (key === '0') openLibrary()
+   if (key === 'r' && tool === 'model') rotateModel()
+   if (key === 'v') { orbit = !orbit; refresh() }
+diff -ruN a/src/rules.mjs b/src/rules.mjs
+--- a/src/rules.mjs	2026-11-30 11:11:45
++++ b/src/rules.mjs	2026-11-30 11:23:41
+@@ -1,7 +1,7 @@
+ import { allowedSurface, catalogById, modelScaleIndex, modelVariation } from './catalog.mjs'
++import { cleanColors, DEFAULT_PRESET, effectiveColor, isHexColor, isPreset, SLOTS } from './colors.mjs'
++import { CELL, GRID_D, GRID_W, houseDimensions, LEVEL_HEIGHTS, TERRAIN } from './scale.mjs'
+ 
+-import { CELL, GRID_D, GRID_W, LEVEL_HEIGHTS, TERRAIN } from './scale.mjs'
+-
+ export const width = GRID_W
+ export const depth = GRID_D
+ export const size = CELL
+@@ -13,6 +13,8 @@
+ export const adjacent = [[0, -1], [1, 0], [0, 1], [-1, 0]]
+ export const isTerrainTool = tool => tool === 'raise' || tool === 'lower'
+ export const blocksSlope = (tool, cell) => cell.slope === true && ['house', 'wall', 'tower'].includes(tool)
++export const isBuilding = kind => kind === 'house' || kind === 'wall' || kind === 'tower'
++const legacyPresets = new Map([['jade', 'luu-ly-luc'], ['clay', DEFAULT_PRESET], ['stone', 'thanh-gach-xam']])
+ 
+ export const tools = {
+   house: { label: 'Nhà', hint: 'Bấm để dựng nhà, kéo để nới diện tích.' },
+@@ -24,8 +26,42 @@
+   tree: { label: 'Cây', hint: 'Kéo để trồng liễu và cụm tre.' },
+   decor: { label: 'Trang trí', hint: 'Kéo để rải đèn, bụi hoa và đồ gốm.' },
+   erase: { label: 'Tẩy', hint: 'Kéo để xóa công trình, cây hoặc đường.' },
++  paint: { label: 'Sơn', hint: 'Bấm hoặc kéo để sơn. Shift + bấm sơn cả cụm, Alt + bấm hút màu.' },
+ }
+ 
++const houseLayouts = new WeakMap()
++export function houseBlocks(cells) {
++  if (houseLayouts.has(cells)) return houseLayouts.get(cells)
++  const byTile = new Map()
++  const blocks = []
++  cells.forEach((cell, index) => {
++    if (cell.kind !== 'house' || byTile.has(index)) return
++    const [x, z] = coord(index)
++    const roof = effectiveColor(cell, 'roof').toLowerCase()
++    const matches = (a, b) => {
++      if (!inBounds(a, b)) return false
++      const at = indexOf(a, b)
++      const other = cells[at]
++      return other.kind === 'house' && other.level === cell.level && other.variant === cell.variant
++        && effectiveColor(other, 'roof').toLowerCase() === roof && !byTile.has(at)
++    }
++    let endX = x + 1
++    let endZ = z + 1
++    while (matches(endX, z)) endX += 1
++    while (Array.from({ length: endX - x }, (_, offset) => matches(x + offset, endZ)).every(Boolean)) endZ += 1
++    const indices = area(index, indexOf(endX - 1, endZ - 1))
++    const block = {
++      index, indices, dimensions: houseDimensions(endX - x, endZ - z, cell.variant),
++      mid: position((x + endX - 1) / 2, (z + endZ - 1) / 2),
++    }
++    for (const at of indices) byTile.set(at, block)
++    blocks.push(block)
++  })
++  const layout = { blocks, byTile }
++  houseLayouts.set(cells, layout)
++  return layout
++}
++
+ export function newIsland() {
+   const cells = []
+   const land = []
+@@ -291,6 +327,71 @@
+   return occupied
+ }
+ 
++export function colorTarget(cells, index) {
++  const cell = cells[index]
++  if (!cell) return null
++  const owner = cell.prop ? index : occupiedModels(cells).get(index)?.[0]
++  if (owner !== undefined) return { index: owner, prop: true }
++  return isBuilding(cell.kind) ? { index, prop: false } : null
++}
++
++export function sampleColor(cells, index, slot) {
++  const target = colorTarget(cells, index)
++  if (!target) return null
++  const cell = cells[target.index]
++  return effectiveColor(target.prop ? cell.prop : cell, slot)
++}
++
++function connectedColorTargets(cells, target) {
++  const occupied = target.prop ? occupiedModels(cells) : null
++  const { kind, prop } = cells[target.index]
++  const pending = [target.index]
++  const seen = new Set(pending)
++  function visit(index) {
++    if (seen.has(index)) return
++    if (target.prop ? cells[index]?.prop?.id !== prop.id : cells[index]?.kind !== kind) return
++    seen.add(index)
++    pending.push(index)
++  }
++  for (let i = 0; i < pending.length; i += 1) {
++    const index = pending[i]
++    if (target.prop) {
++      for (const at of propFootprint(index, cells[index].prop, catalogById.get(prop.id)).indices) {
++        for (const edge of adjacent.keys()) {
++          for (const owner of occupied.get(cellAcross(at, edge)) ?? []) visit(owner)
++        }
++      }
++    } else {
++      for (const edge of adjacent.keys()) visit(cellAcross(index, edge))
++    }
++  }
++  return pending
++}
++
++function repaint(cells, selection, { slot, color, connected }) {
++  if (!SLOTS.includes(slot) || !isHexColor(color)) return cells
++  const value = color.toLowerCase()
++  const seen = new Set()
++  let next = cells
++  for (const index of selection) {
++    const target = colorTarget(cells, index)
++    if (!target || seen.has(target.index)) continue
++    const group = !connected && !target.prop && cells[target.index].kind === 'house'
++      ? houseBlocks(cells).byTile.get(target.index) : null
++    const indices = connected ? connectedColorTargets(cells, target) : group?.indices ?? [target.index]
++    for (const at of indices) {
++      seen.add(at)
++      const cell = cells[at]
++      const model = target.prop ? cell.prop : cell
++      if (model.colors?.[slot] === value) continue
++      const painted = { ...model, colors: { ...model.colors, [slot]: value } }
++      if (next === cells) next = [...cells]
++      next[at] = target.prop ? { ...cell, prop: painted } : painted
++    }
++  }
++  return next
++}
++
+ export function terrainTouchesStructure(cells, next) {
+   const occupied = occupiedModels(cells)
+   return next.some((cell, index) => {
+@@ -325,6 +426,11 @@
+ }
+ 
+ export function paint(cells, tool, selection, options = {}) {
++  if (tool === 'paint') return repaint(cells, selection, options)
++  const hasPreset = isPreset(options.preset)
++  // Các kịch bản dựng cảnh cũ vẫn có thể truyền roof; dữ liệu mới dùng preset và shape.
++  const legacyRoof = !hasPreset && (tool === 'house' || tool === 'tower') ? options.roof : undefined
++  const preset = isBuilding(tool) ? (hasPreset ? options.preset : legacyPresets.get(legacyRoof) ?? DEFAULT_PRESET) : undefined
+   const next = [...cells]
+   const selected = new Set(selection)
+   const terrainEdit = isTerrainTool(tool)
+@@ -379,11 +485,15 @@
+       }
+     } else if (cell.level && !blocksSlope(tool, cell) && !occupied.has(index) && Object.hasOwn(tools, tool)) {
+       const variant = tool === 'house' || tool === 'tower' ? options.height : undefined
+-      const roof = tool === 'house' || tool === 'tower' ? options.roof : undefined
+-      if (cell.kind !== tool || cell.variant !== variant || cell.roof !== roof) {
++      const shape = tool === 'tower' && (legacyRoof === 'stone' || (cell.kind === 'tower' && cell.shape === 'round'))
++        ? 'round' : undefined
++      if (cell.kind !== tool || cell.variant !== variant || cell.preset !== preset || cell.shape !== shape) {
+         const { level, prop, slope, slopeEdge, slopeEdges } = cell
+         next[index] = { level, ...(prop && { prop }), ...(slope && { slope }),
+-          ...(slopeEdge !== undefined && { slopeEdge }), ...(slopeEdges !== undefined && { slopeEdges }), kind: tool, variant, roof }
++          ...(slopeEdge !== undefined && { slopeEdge }), ...(slopeEdges !== undefined && { slopeEdges }), kind: tool,
++          ...(variant !== undefined && { variant }), ...(preset && { preset }),
++          ...(cell.kind === tool && cell.preset === preset && cell.colors && { colors: cell.colors }),
++          ...(shape && { shape }) }
+       }
+     }
+   }
+@@ -415,11 +525,16 @@
+       || (cell.kind !== undefined && !['house', 'wall', 'tower', 'path', 'tree', 'decor'].includes(cell.kind))
+       || (cell.kind && !cell.level && cell.kind !== 'path')
+       || (cell.variant !== undefined && ![1, 2, 3].includes(cell.variant))
+-      || (cell.roof !== undefined && !['jade', 'clay', 'stone'].includes(cell.roof))
+       || (cell.style !== undefined && !['dirt', 'stone'].includes(cell.style))
+       || (cell.axis !== undefined && !['x', 'z'].includes(cell.axis)))) return null
+     const cells = saved.cells.map(savedCell => {
+-      const { slope, slopeEdge, slopeEdges, ...base } = savedCell
++      const { slope, slopeEdge, slopeEdges, roof, preset, colors, shape, ...base } = savedCell
++      if (isBuilding(base.kind)) {
++        base.preset = isPreset(preset) ? preset : legacyPresets.get(roof) ?? DEFAULT_PRESET
++        const validColors = cleanColors(colors)
++        if (validColors) base.colors = validColors
++        if (base.kind === 'tower' && (shape === 'round' || roof === 'stone')) base.shape = 'round'
++      }
+       const validEdges = Number.isInteger(slopeEdges) && slopeEdges >= 0 && slopeEdges < (1 << adjacent.length)
+       const cell = slope === true && base.level
+         ? { ...base, slope, ...(Number.isInteger(slopeEdge) && adjacent[slopeEdge] && { slopeEdge }), ...(validEdges && { slopeEdges }) }
+@@ -428,7 +543,10 @@
+       const { prop, ...terrain } = cell
+       const item = catalogById.get(prop?.id)
+       if (!item?.real || !allowedSurface(item, cell.level) || ![0, 1, 2, 3].includes(prop.turn)) return terrain
+-      return { ...terrain, prop: { ...prop, scale: modelScaleIndex(item, prop.scale) } }
++      const { colors: savedColors, preset: savedPreset, ...placement } = prop
++      const validColors = cleanColors(savedColors)
++      return { ...terrain, prop: { ...placement, scale: modelScaleIndex(item, prop.scale),
++        ...(isPreset(savedPreset) && { preset: savedPreset }), ...(validColors && { colors: validColors }) } }
+     })
+     return { cells, hour: Math.min(24, Math.max(0, saved.hour)) }
+   } catch {
+diff -ruN a/src/scale.mjs b/src/scale.mjs
+--- a/src/scale.mjs	2026-11-30 11:11:45
++++ b/src/scale.mjs	2026-11-30 11:14:54
+@@ -52,7 +52,7 @@
+ // TẠM VC-003 — Thân tường và tháp góc vẫn nằm trong ô hiện có.
+ export const TEMP_WALL = {
+   height: FORTIFICATION.brickWall.height, thickness: CELL,
+-  merlonDepth: 0.2, towerRise: FORTIFICATION.cornerTower.heightAboveWall[0],
++  baseHeight: BUILDING.column.plinthHeight, merlonDepth: 0.2, towerRise: FORTIFICATION.cornerTower.heightAboveWall[0],
+ }
+ 
+ export const ROAD = { footpathWidth: 2, width: CELL, mainWidth: 6, paverSize: [0.3, 0.6], curbWidth: 0.2, rise: 0.08 }
+@@ -265,11 +265,12 @@
+ export const LEGACY_CELL = 1.7
+ export const LEGACY = {
+   house: {
+-    modelEaveY: 2.8, inset: 0.13, windowMaxY: 1.7, frame: [0.24, 0.29, 0.08],
++    modelEaveY: 2.8, modelBaseY: 0.32, inset: 0.13, windowMaxY: 1.7, frame: [0.24, 0.29, 0.08],
+     window: [0.15, 0.19, 0.04], windowOffset: 0.045, chimneyY: 0.14,
+     chimney: [0.17, 0.32, 0.16], jarWidth: 0.23,
+     vineSpread: 0.17, vineStart: 0.08, vineStep: 0.075, leaf: [0.085, 0.067, 0.045],
+   },
++  watchtower: { modelEaveY: 3.2, modelBaseY: 0.55 },
+   drum: {
+     topRadius: 0.48, baseRadius: 0.54,
+     ledgeInset: 0.07, ledgeHeight: 0.15, crenelRadius: 0.43, crenelY: 0.065, crenel: [0.19, 0.2, 0.15],
+diff -ruN a/src/world-colors.js b/src/world-colors.js
+--- a/src/world-colors.js	1970-01-01 08:00:00
++++ b/src/world-colors.js	2026-11-30 11:22:23
+@@ -0,0 +1,209 @@
++import { Color, DataTexture, FloatType, MathUtils, RGBAFormat, Vector2, Vector3 } from 'three'
++import { effectiveColor, SLOTS } from './colors.mjs'
++import { modelColorSlot } from './catalog.mjs'
++import { CELL, LEGACY } from './scale.mjs'
++
++export function colorRegion(object, slot) {
++  object.userData.colorSlots = [slot]
++  return object
++}
++
++export function colorModelRegions(object, item) {
++  object.traverse(mesh => {
++    if (!mesh.isMesh) return
++    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
++    mesh.userData.colorSlots = materials.map(material => modelColorSlot(item, material.name, mesh.name))
++  })
++}
++
++// Hai mẫu dựng lưới cũ gộp các bề mặt vào một mesh vertex color.
++export function splitBuildingRegions(model, name) {
++  const normalized = model.normalized.clone()
++  normalized.updateMatrixWorld(true)
++  const vertex = new Vector3()
++  const natural = new Color()
++  const limits = name === 'house' ? LEGACY.house : LEGACY.watchtower
++  normalized.traverse(object => {
++    if (!object.isMesh) return
++    const geometry = object.geometry.clone()
++    const { position, color } = geometry.attributes
++    const groups = Object.fromEntries(SLOTS.map(slot => [slot, []]))
++    for (let i = 0; i < geometry.index.count; i += 3) {
++      const triangle = [geometry.index.getX(i), geometry.index.getX(i + 1), geometry.index.getX(i + 2)]
++      let y = 0
++      let red = 0
++      let green = 0
++      for (const index of triangle) {
++        y += vertex.fromBufferAttribute(position, index).applyMatrix4(object.matrixWorld).y / 3
++        red += color.getX(index) / 3
++        green += color.getY(index) / 3
++      }
++      const timber = object.name.startsWith('door') || (name === 'tower' && red > 2 * green)
++      const slot = timber ? 'timber' : y <= limits.modelBaseY ? 'base' : y >= limits.modelEaveY ? 'roof' : 'wall'
++      groups[slot].push(...triangle)
++    }
++    for (let i = 0; i < color.count; i += 1) {
++      natural.fromBufferAttribute(color, i)
++      const light = MathUtils.clamp((natural.r + natural.g + natural.b) / 1.05, 0.35, 1.12)
++      color.setXYZ(i, light, light, light)
++    }
++    geometry.clearGroups()
++    const indices = []
++    const slots = []
++    for (const slot of SLOTS) {
++      if (!groups[slot].length) continue
++      geometry.addGroup(indices.length, groups[slot].length, slots.length)
++      for (const index of groups[slot]) indices.push(index)
++      slots.push(slot)
++    }
++    geometry.setIndex(indices)
++    object.geometry = geometry
++    object.userData.colorSlots = slots
++    if (slots.length > 1) object.material = slots.map(() => object.material)
++  })
++  return { normalized, size: model.size }
++}
++
++const houseSlots = SLOTS.filter(slot => slot !== 'roof')
++export function hasMixedHouseColors(cells, { index, indices }) {
++  return houseSlots.some(slot => {
++    const first = effectiveColor(cells[index], slot).toLowerCase()
++    return indices.some(at => effectiveColor(cells[at], slot).toLowerCase() !== first)
++  })
++}
++
++// Một mái chung vẫn có thể che nhiều ô dùng màu tường hoặc chân đá khác nhau.
++export function createHouseColors({ dimensions, mid, indices }) {
++  const columns = dimensions.width / CELL
++  const rows = dimensions.depth / CELL
++  const mapSize = new Vector2(columns, rows)
++  const origin = new Vector2(mid[0] - dimensions.width / 2, mid[1] - dimensions.depth / 2)
++  const data = new Float32Array(indices.length * houseSlots.length * 4)
++  const texture = new DataTexture(data, columns, rows * houseSlots.length, RGBAFormat, FloatType)
++  const byBase = new Map()
++  const tint = new Color()
++
++  function update(cells) {
++    houseSlots.forEach((slot, region) => {
++      indices.forEach((index, tile) => {
++        tint.set(effectiveColor(cells[index], slot))
++        data.set([tint.r, tint.g, tint.b, 1], (region * indices.length + tile) * 4)
++      })
++    })
++    texture.needsUpdate = true
++  }
++
++  function materialFor(base, slot) {
++    const region = houseSlots.indexOf(slot)
++    if (region === -1) return null
++    let materials = byBase.get(base)
++    if (!materials) byBase.set(base, materials = new Map())
++    if (materials.has(slot)) return materials.get(slot)
++    const material = base.clone()
++    material.onBeforeCompile = shader => {
++      shader.uniforms.housePalette = { value: texture }
++      shader.uniforms.houseOrigin = { value: origin }
++      shader.uniforms.houseSize = { value: mapSize }
++      shader.uniforms.houseRegion = { value: region }
++      shader.uniforms.houseCellSize = { value: CELL }
++      shader.vertexShader = shader.vertexShader.replace('#include <common>',
++        '#include <common>\nvarying vec2 vHousePosition;').replace('#include <worldpos_vertex>',
++        '#include <worldpos_vertex>\nvHousePosition = (modelMatrix * vec4(transformed, 1.0)).xz;')
++      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
++        varying vec2 vHousePosition;
++        uniform sampler2D housePalette;
++        uniform vec2 houseOrigin;
++        uniform vec2 houseSize;
++        uniform float houseCellSize;
++        uniform float houseRegion;`).replace('#include <color_fragment>', `#include <color_fragment>
++        vec2 tile = clamp(floor((vHousePosition - houseOrigin) / houseCellSize), vec2(0.0), houseSize - 1.0);
++        tile.y += houseRegion * houseSize.y;
++        vec2 paletteSize = houseSize * vec2(1.0, ${houseSlots.length.toFixed(1)});
++        diffuseColor.rgb *= texture2D(housePalette, (tile + 0.5) / paletteSize).rgb;`)
++    }
++    materials.set(slot, material)
++    return material
++  }
++
++  function dispose() {
++    for (const materials of byBase.values()) {
++      for (const material of materials.values()) material.dispose()
++    }
++    texture.dispose()
++  }
++
++  return { update, materialFor, dispose }
++}
++
++export function createColorMaterials() {
++  const variants = new WeakMap()
++  const bindings = new WeakMap()
++  const unused = new Set()
++
++  function acquire(base, hex) {
++    if (!hex || !base.color) return null
++    let colors = variants.get(base)
++    if (!colors) variants.set(base, colors = new Map())
++    let entry = colors.get(hex)
++    if (!entry) {
++      const material = base.clone()
++      material.color.multiply(new Color(hex))
++      entry = { material, hex, colors, uses: 0 }
++      colors.set(hex, entry)
++    }
++    entry.uses += 1
++    unused.delete(entry)
++    return entry
++  }
++
++  function release(entry) {
++    if (entry && --entry.uses === 0) unused.add(entry)
++  }
++
++  function apply(root, model, { overridesOnly = false, materialFor } = {}) {
++    root.traverse(mesh => {
++      const slots = mesh.userData.colorSlots
++      if (!slots) return
++      let binding = bindings.get(mesh)
++      if (!binding) {
++        const array = Array.isArray(mesh.material)
++        binding = { array, bases: array ? mesh.material : [mesh.material], active: [] }
++        bindings.set(mesh, binding)
++      }
++      const materials = binding.bases.map((base, index) => {
++        const slot = slots[index]
++        const regional = materialFor?.(base, slot)
++        const previous = binding.active[index]
++        if (regional) {
++          release(previous)
++          binding.active[index] = null
++          return regional
++        }
++        const hex = (overridesOnly && !model.preset ? model.colors?.[slot] : effectiveColor(model, slot))?.toLowerCase()
++        if (previous?.hex !== hex) {
++          release(previous)
++          binding.active[index] = acquire(base, hex)
++        }
++        return binding.active[index]?.material ?? base
++      })
++      mesh.material = binding.array ? materials : materials[0]
++    })
++  }
++
++  function remove(root) {
++    root.traverse(mesh => {
++      bindings.get(mesh)?.active.forEach(release)
++      bindings.delete(mesh)
++    })
++  }
++
++  function disposeUnused() {
++    for (const { material, hex, colors } of unused) {
++      material.dispose()
++      colors.delete(hex)
++    }
++    unused.clear()
++  }
++
++  return { apply, remove, disposeUnused }
++}
+diff -ruN a/src/world.js b/src/world.js
+--- a/src/world.js	2026-11-30 11:11:45
++++ b/src/world.js	2026-11-30 11:21:53
+@@ -2,11 +2,13 @@
+ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+ import { clone } from 'three/addons/utils/SkeletonUtils.js'
+ import { catalogById, modelScale } from './catalog.mjs'
++import { effectiveColor } from './colors.mjs'
+ import { modelBounds } from './model-bounds.mjs'
+ import { sortieWagon } from './wagon.mjs'
+ import { loadModelFile } from './model-loader.js'
++import { colorModelRegions, colorRegion, createColorMaterials, createHouseColors, hasMixedHouseColors, splitBuildingRegions } from './world-colors.js'
+ import {
+-  adjacent, area, blocksSlope, coord, depth, heights, inBounds, indexOf, isTerrainTool, modelPlacement,
++  adjacent, area, blocksSlope, coord, depth, heights, houseBlocks, inBounds, indexOf, isTerrainTool, modelPlacement,
+   needsStairs, position, size, strokeLine, terrainBrush, terrainChanged, width,
+ } from './rules.mjs'
+ import { createTerrain, terrainRandom as stableRandom } from './terrain.mjs'
+@@ -23,9 +25,6 @@
+ import jar from '../../polyfork-3kingdoms/clay-wine-jar-8eea26.glb'
+ 
+ const assets = { house, tower, willow, bamboo, peak, bridge, jar }
+-const palette = {
+-  jade: 0x6a897b, clay: 0xbb7254, stone: 0x505d58,
+-}
+ const green = [0x9cab63, 0x9eab66, 0xa7b571, 0x939f5c, 0xa0aa60]
+ const cliffs = [0x8a7964, 0x9e896f, 0xb8a183, 0x776b58]
+ const legacyScale = size / LEGACY_CELL // TẠM VC-003
+@@ -34,7 +33,7 @@
+ const color = new THREE.Color()
+ const neighbor = (cells, x, z) => inBounds(x, z) ? cells[indexOf(x, z)] : undefined
+ const mat = (value, roughness = 0.94) => new THREE.MeshStandardMaterial({ color: value, roughness })
+-const wallMat = mat(0xccb397)
++const paintMat = mat(0xffffff)
+ const capMat = mat(0x9e8a72)
+ const dirtMat = mat(0xc2a17a)
+ const stoneMat = mat(0xa7a491)
+@@ -42,6 +41,8 @@
+ const leafMat = mat(0x668447)
+ const flowerMat = mat(0xf6dcc1)
+ const windowMat = new THREE.MeshStandardMaterial({ color: 0x3d3329, emissive: 0xffaf4b, emissiveIntensity: 0.025 })
++const lanternMat = windowMat.clone()
++lanternMat.color.setHex(0xffffff)
+ const unitBox = new THREE.BoxGeometry(1, 1, 1)
+ const lampRoof = new THREE.ConeGeometry(...LEGACY.lantern.roof, 4)
+ const rockGeometry = new THREE.DodecahedronGeometry(1, 0)
+@@ -95,30 +96,8 @@
+   object.scale.setScalar(modelScale(item, placement.scale))
+ }
+ 
+-function coloredHouse(model, roof) {
+-  const normalized = model.normalized.clone()
+-  normalized.updateMatrixWorld(true)
+-  const tint = new THREE.Color(palette[roof])
+-  const vertex = new THREE.Vector3()
+-  normalized.traverse(object => {
+-    if (!object.isMesh || !object.geometry.attributes.color) return
+-    const geometry = object.geometry.clone()
+-    const colors = geometry.attributes.color
+-    for (let i = 0; i < colors.count; i += 1) {
+-      vertex.fromBufferAttribute(geometry.attributes.position, i).applyMatrix4(object.matrixWorld)
+-      if (vertex.y < model.size.y * 0.66) continue
+-      const natural = color.fromBufferAttribute(colors, i)
+-      const light = THREE.MathUtils.clamp((natural.r + natural.g + natural.b) / 1.05, 0.35, 1.12)
+-      natural.copy(tint).multiplyScalar(light)
+-      colors.setXYZ(i, natural.r, natural.g, natural.b)
+-    }
+-    object.geometry = geometry
+-  })
+-  return { normalized, size: model.size }
+-}
+-
+ function fitHouseEave(model) {
+-  // TẠM VC-003 — Chỉnh hiên mẫu cũ một lần cho từng màu mái, giữ nguyên chiều cao nóc của mẫu.
++  // TẠM VC-003 — Chỉnh hiên mẫu cũ, giữ nguyên chiều cao nóc.
+   const normalized = model.normalized.clone()
+   const sourceEave = LEGACY.house.modelEaveY
+   const { porchHeight, ridgeHeight } = BUILDING.singleStory
+@@ -272,9 +251,9 @@
+   parent.add(grass)
+ }
+ 
+-function structure(parent, models, name, dimensions, roof, seed = 0) {
++function structure(parent, models, name, dimensions, seed = 0) {
+   const houseSize = LEGACY.house
+-  const model = models[name + (roof ? '-' + roof : '')] ?? (name === 'house' ? models.houseBrush : models[name])
++  const model = name === 'house' ? models.houseBrush : models.towerBrush
+   const shadowPad = name === 'house' ? houseSize.inset : 0
+   const object = model.normalized.clone()
+   // TẠM VC-003 — Quy đổi mỗi trục về nhóm cũ, nhóm sẽ được nhân legacyScale khi đặt.
+@@ -292,11 +271,11 @@
+   const windowY = Math.min(bounds.max.y * 0.38, houseSize.windowMaxY)
+   for (const step of [-1, 1]) {
+     const nearX = step * faceWidth * 0.28
+-    block(parent, woodMat, nearX, windowY, forward, ...houseSize.frame)
++    colorRegion(block(parent, paintMat, nearX, windowY, forward, ...houseSize.frame), 'timber')
+     block(parent, windowMat, nearX, windowY, forward + houseSize.windowOffset, ...houseSize.window)
+   }
+-  block(parent, capMat, faceWidth * 0.25, bounds.max.y - houseSize.chimneyY, -faceDepth * 0.18, ...houseSize.chimney)
+-  addFlowers(parent, -faceWidth * 0.29, 0, faceDepth * 0.52, seed)
++  colorRegion(block(parent, paintMat, faceWidth * 0.25, bounds.max.y - houseSize.chimneyY, -faceDepth * 0.18, ...houseSize.chimney), 'trim')
++  addFlowers(parent, -faceWidth * 0.29, 0, faceDepth * 0.52, seed, true)
+   const pot = modelAsset(models.jar, houseSize.jarWidth)
+   pot.position.set(faceWidth * 0.29, 0, faceDepth * 0.52)
+   parent.add(pot)
+@@ -308,42 +287,33 @@
+   }
+ }
+ 
+-function houseBlocks(cells) {
+-  const seen = new Set()
+-  const blocks = []
+-  cells.forEach((cell, index) => {
+-    if (cell.kind !== 'house' || seen.has(index)) return
+-    const [x, z] = coord(index)
+-    const matches = (a, b) => {
+-      const test = neighbor(cells, a, b)
+-      return test?.kind === 'house' && test.level === cell.level && test.roof === cell.roof
+-        && test.variant === cell.variant && !seen.has(indexOf(a, b))
+-    }
+-    let endX = x + 1
+-    let endZ = z + 1
+-    while (matches(endX, z)) endX += 1
+-    while (Array.from({ length: endX - x }, (_, offset) => matches(x + offset, endZ)).every(Boolean)) endZ += 1
+-    for (let row = z; row < endZ; row += 1) {
+-      for (let col = x; col < endX; col += 1) seen.add(indexOf(col, row))
+-    }
+-    const dimensions = houseDimensions(endX - x, endZ - z, cell.variant)
+-    blocks.push({ cell, index, dimensions, mid: position((x + endX - 1) / 2, (z + endZ - 1) / 2) })
+-  })
+-  return blocks
++const drumSides = 12
++const drumGeometry = new THREE.CylinderGeometry(LEGACY.drum.topRadius, LEGACY.drum.baseRadius, 1, drumSides)
++const drumBodyGeometry = new THREE.CylinderGeometry(LEGACY.drum.topRadius, LEGACY.drum.baseRadius, 1, drumSides, 4)
++const drumWall = []
++const drumBase = []
++for (let i = 0; i < drumBodyGeometry.index.count; i += 3) {
++  const indices = [0, 1, 2].map(offset => drumBodyGeometry.index.getX(i + offset))
++  const y = indices.reduce((sum, index) => sum + drumBodyGeometry.attributes.position.getY(index), 0) / indices.length
++  const region = y < -0.25 ? drumBase : drumWall
++  region.push(...indices)
+ }
+-
+-const drumGeometry = new THREE.CylinderGeometry(LEGACY.drum.topRadius, LEGACY.drum.baseRadius, 1, 12)
++drumBodyGeometry.setIndex([...drumWall, ...drumBase])
++drumBodyGeometry.clearGroups()
++drumBodyGeometry.addGroup(0, drumWall.length, 0)
++drumBodyGeometry.addGroup(drumWall.length, drumBase.length, 1)
+ function roundTower(parent, topHeight) {
+   const tower = LEGACY.drum
+   const height = topHeight / legacyScale - tower.crenelY - tower.crenel[1] / 2 // TẠM VC-003
+-  const drum = mesh(parent, drumGeometry, wallMat, 0, height / 2, 0)
++  const drum = mesh(parent, drumBodyGeometry, [paintMat, paintMat], 0, height / 2, 0)
++  drum.userData.colorSlots = ['wall', 'base']
+   drum.scale.y = height
+-  const ledge = mesh(parent, drumGeometry, capMat, 0, height - tower.ledgeInset, 0)
++  const ledge = colorRegion(mesh(parent, drumGeometry, paintMat, 0, height - tower.ledgeInset, 0), 'trim')
+   ledge.scale.set(1.09, tower.ledgeHeight, 1.09)
+   for (let i = 0; i < 8; i += 1) {
+     const angle = i * Math.PI / 4
+-    const crenel = block(parent, wallMat, Math.sin(angle) * tower.crenelRadius, height + tower.crenelY,
+-      Math.cos(angle) * tower.crenelRadius, ...tower.crenel)
++    const crenel = colorRegion(block(parent, paintMat, Math.sin(angle) * tower.crenelRadius, height + tower.crenelY,
++      Math.cos(angle) * tower.crenelRadius, ...tower.crenel), 'roof')
+     crenel.rotation.y = angle
+   }
+ }
+@@ -356,7 +326,11 @@
+     return other?.kind === 'wall' || other?.kind === 'tower'
+   }
+   const directions = adjacent.filter(connected)
+-  block(parent, wallMat, 0, section.height / 2, 0, section.thickness, section.height, section.thickness)
++  const bodyHeight = section.height - section.baseHeight
++  colorRegion(block(parent, paintMat, 0, section.baseHeight / 2, 0,
++    section.thickness, section.baseHeight, section.thickness), 'base')
++  colorRegion(block(parent, paintMat, 0, section.baseHeight + bodyHeight / 2, 0,
++    section.thickness, bodyHeight, section.thickness), 'wall')
+   if (directions.length > 2 || (directions.length === 2 && directions[0][0] + directions[1][0] !== 0)) {
+     const tower = new THREE.Group()
+     roundTower(tower, section.towerRise)
+@@ -369,28 +343,35 @@
+     const [dx, dz] = direction
+     for (const side of [-1, 1]) {
+       const along = side * (merlonWidth + gap) / 2
+-      block(parent, capMat, dx * rim + dz * along, section.height + height / 2, dz * rim + dx * along,
+-        dx ? section.merlonDepth : merlonWidth, height, dz ? section.merlonDepth : merlonWidth)
++      colorRegion(block(parent, paintMat, dx * rim + dz * along, section.height + height / 2, dz * rim + dx * along,
++        dx ? section.merlonDepth : merlonWidth, height, dz ? section.merlonDepth : merlonWidth), 'roof')
+     }
+   }
+ }
+ 
+-function addFlowers(parent, x, y, z, seed) {
++function addFlowers(parent, x, y, z, seed, paintable = false) {
+   const flower = LEGACY.flowers
+   for (let i = 0; i < 3; i += 1) {
+     const dx = (stableRandom(seed + i * 9) - 0.5) * flower.spread
+     const height = flower.minHeight + stableRandom(seed + i * 9 + 5) * flower.heightRange
+     block(parent, leafMat, x + dx, y + height / 2, z + i * flower.step, flower.stem, height, flower.stem)
+-    const blossom = block(parent, flowerMat, x + dx, y + height, z + i * flower.step, ...flower.blossom)
++    const blossom = block(parent, paintable ? paintMat : flowerMat, x + dx, y + height, z + i * flower.step, ...flower.blossom)
++    if (paintable) colorRegion(blossom, 'trim')
+     blossom.rotation.y = 0.52 * i
+   }
+ }
+ 
+-function addLantern(parent, x, z) {
++function addLantern(parent, x, z, paintable = false) {
+   const lamp = LEGACY.lantern
+-  block(parent, woodMat, x, lamp.post[1] / 2, z, ...lamp.post)
+-  block(parent, windowMat, x, lamp.lightY, z, ...lamp.light)
+-  mesh(parent, lampRoof, woodMat, x, lamp.roofY, z).rotation.y = Math.PI / 4
++  const post = block(parent, paintable ? paintMat : woodMat, x, lamp.post[1] / 2, z, ...lamp.post)
++  const light = block(parent, paintable ? lanternMat : windowMat, x, lamp.lightY, z, ...lamp.light)
++  const cap = mesh(parent, lampRoof, paintable ? paintMat : woodMat, x, lamp.roofY, z)
++  cap.rotation.y = Math.PI / 4
++  if (paintable) {
++    colorRegion(post, 'timber')
++    colorRegion(light, 'trim')
++    colorRegion(cap, 'trim')
++  }
+ }
+ 
+ function stairs(parent, dx, dz, rise) {
+@@ -404,7 +385,7 @@
+   }
+ }
+ 
+-function foundation(parent, surface, x, z, y, width, depth) {
++function foundation(parent, surface, x, z, y, width, depth, paintable = false) {
+   const { meshStep, foundationInset, foundationOverlap } = TERRAIN
+   const halfWidth = width / 2 - foundationInset
+   const halfDepth = depth / 2 - foundationInset
+@@ -422,7 +403,8 @@
+   }
+   if (y - ground <= foundationOverlap) return
+   const bottom = ground - foundationOverlap
+-  block(parent, capMat, x, (y + bottom) / 2, z, 2 * halfWidth, y - bottom, 2 * halfDepth)
++  const base = block(parent, paintable ? paintMat : capMat, x, (y + bottom) / 2, z, 2 * halfWidth, y - bottom, 2 * halfDepth)
++  if (paintable) colorRegion(base, 'base')
+ }
+ 
+ function rampRoad(parent, surface, index, wx, wz, directions, material) {
+@@ -582,18 +564,32 @@
+   parent.add(group)
+ }
+ 
+-function fillScene(parent, models, cells, wind, surface) {
+-  shoreRocks(parent, cells, surface)
+-  scatterGrass(parent, cells, wind, surface)
+-  plantTrees(parent, models, cells, surface)
+-  for (const { cell, index, dimensions, mid: [x, z] } of houseBlocks(cells)) {
++function fillHouses(parent, models, cells, surface, layouts, track) {
++  for (const layout of layouts) {
++    const { index, dimensions, mid: [x, z] } = layout
++    const cell = cells[index]
++    const root = new THREE.Group()
+     const group = new THREE.Group()
+-    structure(group, models, 'house', dimensions, cell.roof, index)
++    structure(group, models, 'house', dimensions, index)
+     const y = heights[cell.level]
+     const inset = LEGACY.house.inset * legacyScale
+-    foundation(parent, surface, x, z, y, dimensions.width - inset, dimensions.depth - inset)
+-    addLegacyGroup(parent, group, x, y, z)
++    foundation(root, surface, x, z, y, dimensions.width - inset, dimensions.depth - inset, true)
++    addLegacyGroup(root, group, x, y, z)
++    parent.add(root)
++    track(index, root, layout)
+   }
++}
++
++const samePlacement = (a, b) => a === b || Boolean(a && b && a.id === b.id && a.turn === b.turn && a.scale === b.scale)
++
++function sameStructure(a, b) {
++  return a.kind === b.kind && a.variant === b.variant && a.shape === b.shape && a.style === b.style && a.axis === b.axis
++}
++
++function fillScene(parent, models, cells, wind, surface, track) {
++  shoreRocks(parent, cells, surface)
++  scatterGrass(parent, cells, wind, surface)
++  plantTrees(parent, models, cells, surface)
+   const bridged = new Set()
+   cells.forEach((cell, index) => {
+     if (!['wall', 'tower', 'path', 'decor'].includes(cell.kind) || bridged.has(index)) return
+@@ -604,19 +600,27 @@
+     const group = new THREE.Group()
+     group.position.y = y
+     if (cell.kind === 'wall') {
++      const root = new THREE.Group()
+       wall(group, cells, x, z)
+-      foundation(parent, surface, wx, wz, y, TEMP_WALL.thickness, TEMP_WALL.thickness)
++      foundation(root, surface, wx, wz, y, TEMP_WALL.thickness, TEMP_WALL.thickness, true)
+       group.position.set(wx, y, wz)
+-      parent.add(group)
++      root.add(group)
++      parent.add(root)
++      track(index, root)
+       return
+     }
+     if (cell.kind === 'tower') {
++      const root = new THREE.Group()
+       const dimensions = houseDimensions(1, 1, cell.variant)
+-      const base = cell.roof === 'stone' ? LEGACY.drum.baseRadius * 2 * legacyScale : dimensions.width
+-      foundation(parent, surface, wx, wz, y, base, base)
+-      if (cell.roof === 'stone') roundTower(group, dimensions.height)
+-      else structure(group, models, 'tower', dimensions, cell.roof)
+-      addLantern(group, LEGACY.decor.towerLantern, LEGACY.decor.towerLantern)
++      const base = cell.shape === 'round' ? LEGACY.drum.baseRadius * 2 * legacyScale : dimensions.width
++      foundation(root, surface, wx, wz, y, base, base, true)
++      if (cell.shape === 'round') roundTower(group, dimensions.height)
++      else structure(group, models, 'tower', dimensions)
++      addLantern(group, LEGACY.decor.towerLantern, LEGACY.decor.towerLantern, true)
++      addLegacyGroup(root, group, wx, y, wz)
++      parent.add(root)
++      track(index, root)
++      return
+     }
+     if (cell.kind === 'path') path(group, parent, cells, models, x, z, cell, bridged, surface)
+     if (cell.kind === 'decor') {
+@@ -737,11 +741,8 @@
+   const propModels = new Map()
+   const loadingProps = new Map()
+   const failedProps = new Set()
+-  for (const name of ['house', 'tower']) {
+-    for (const roof of Object.keys(palette)) models[name + '-' + roof] = coloredHouse(models[name], roof)
+-  }
+-  models.houseBrush = fitHouseEave(models.house)
+-  for (const roof of Object.keys(palette)) models['house-' + roof] = fitHouseEave(models['house-' + roof])
++  models.houseBrush = fitHouseEave(splitBuildingRegions(models.house, 'house'))
++  models.towerBrush = splitBuildingRegions(models.tower, 'tower')
+   container.append(renderer.domElement)
+ 
+   const scene = new THREE.Scene()
+@@ -776,9 +777,13 @@
+   const terrainMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })
+   const terrain = mesh(scene, new THREE.BufferGeometry(), terrainMaterial, 0, 0, 0)
+   const structures = new THREE.Group()
++  const houses = new THREE.Group()
+   const props = new THREE.Group()
++  const renderedHouses = new Map()
++  const renderedWallsAndTowers = new Map()
+   const renderedProps = new Map()
+-  scene.add(structures, props)
++  const colorMaterials = createColorMaterials()
++  scene.add(structures, houses, props)
+   const ghostMaterial = new THREE.MeshBasicMaterial({
+     color: 0xdae7ac, transparent: true, opacity: 0.48, depthWrite: false, side: THREE.DoubleSide,
+   })
+@@ -855,16 +860,67 @@
+   new ResizeObserver(resize).observe(container)
+   resize()
+ 
+-  function updateProps() {
++  function trackBuilding(entries, index, root, layout) {
++    const entry = { root, layout, bounds: new THREE.Box3().setFromObject(root) }
++    if (layout) updateHouseColors(entry)
++    else colorMaterials.apply(root, cells[index])
++    entries.set(index, entry)
++  }
++
++  function updateHouseColors(entry) {
++    if (entry.colors || hasMixedHouseColors(cells, entry.layout)) {
++      entry.colors ??= createHouseColors(entry.layout)
++      entry.colors.update(cells)
++    }
++    colorMaterials.apply(entry.root, cells[entry.layout.index], entry.colors)
++  }
++
++  function releaseBuilding(entry) {
++    colorMaterials.remove(entry.root)
++    entry.colors?.dispose()
++  }
++
++  function clearBuildings(entries) {
++    for (const entry of entries.values()) releaseBuilding(entry)
++    entries.clear()
++  }
++
++  function syncHouses(before) {
++    const next = houseBlocks(cells)
++    for (const [index, entry] of renderedHouses) {
++      const indices = next.byTile.get(index)?.indices
++      if (indices?.length === entry.layout.indices.length && indices.every((at, i) => at === entry.layout.indices[i])) {
++        if (indices.some(at => before[at] !== cells[at])) updateHouseColors(entry)
++        continue
++      }
++      releaseBuilding(entry)
++      houses.remove(entry.root)
++      renderedHouses.delete(index)
++    }
++    const added = next.blocks.filter(({ index }) => !renderedHouses.has(index))
++    fillHouses(houses, models, cells, surface, added, (index, root, layout) => trackBuilding(renderedHouses, index, root, layout))
++    if (added.length) renderer.shadowMap.needsUpdate = true
++  }
++
++  function updateProps(surfaceChanged = false) {
++    let shadowChanged = false
+     for (const [index, entry] of renderedProps) {
+-      if (cells[index].prop === entry.saved) {
+-        configureProp(entry.object, entry.saved, index, cells[index].level, surface)
+-        entry.object.updateMatrix()
+-        entry.bounds.copy(entry.localBounds).applyMatrix4(entry.object.matrix)
++      const saved = cells[index].prop
++      if (samePlacement(saved, entry.saved)) {
++        if (surfaceChanged) {
++          configureProp(entry.object, saved, index, cells[index].level, surface)
++          entry.object.updateMatrix()
++          entry.bounds.copy(entry.localBounds).applyMatrix4(entry.object.matrix)
++          shadowChanged = true
++        }
++        if (saved !== entry.saved) colorMaterials.apply(entry.object, saved, { overridesOnly: true })
++        entry.saved = saved
+         continue
+       }
++      colorMaterials.remove(entry.object)
+       props.remove(entry.object)
+       renderedProps.delete(index)
++      shadowChanged = true
+     }
+     cells.forEach((cell, index) => {
+       const saved = cell.prop
+@@ -876,7 +932,10 @@
+       }
+       const object = clone(model.normalized)
+       configureProp(object, saved, index, cell.level, surface)
++      colorModelRegions(object, catalogById.get(saved.id))
++      colorMaterials.apply(object, saved, { overridesOnly: true })
+       props.add(object)
++      shadowChanged = true
+       object.updateMatrix()
+       const { x, y, z } = model.size
+       const bounds = new THREE.Box3(new THREE.Vector3(-x / 2, 0, -z / 2), new THREE.Vector3(x / 2, y, z / 2))
+@@ -884,7 +943,7 @@
+       bounds.applyMatrix4(object.matrix)
+       renderedProps.set(index, { saved, object, bounds, localBounds })
+     })
+-    renderer.shadowMap.needsUpdate = true
++    if (shadowChanged) renderer.shadowMap.needsUpdate = true
+   }
+ 
+   function ensureProp(id) {
+@@ -960,7 +1019,25 @@
+         nearest = distance
+       }
+     }
+-    if (mode === 'erase') {
++    if (mode === 'paint') {
++      for (const entries of [renderedHouses, renderedWallsAndTowers]) {
++        for (const [index, { bounds, layout }] of entries) {
++          if (!raycaster.ray.intersectBox(bounds, hitProp)) continue
++          const dist = raycaster.ray.origin.distanceToSquared(hitProp)
++          if (dist > nearest) continue
++          nearest = dist
++          selected = index
++          if (layout) {
++            const [left, near] = coord(index)
++            const [right, far] = coord(layout.indices.at(-1))
++            const x = Math.round(hitProp.x / size + (width - 1) / 2)
++            const z = Math.round(hitProp.z / size + (depth - 1) / 2)
++            selected = indexOf(THREE.MathUtils.clamp(x, left, right), THREE.MathUtils.clamp(z, near, far))
++          }
++        }
++      }
++    }
++    if (mode === 'erase' || mode === 'paint') {
+       for (const [index, { bounds }] of renderedProps) {
+         if (!raycaster.ray.intersectBox(bounds, hitProp)) continue
+         const dist = raycaster.ray.origin.distanceToSquared(hitProp)
+@@ -988,12 +1065,14 @@
+   container.addEventListener('pointerdown', event => {
+     if (gesture || event.button > 2) return
+     const slope = event.shiftKey && event.button === 0 && !event.altKey && !orbitMode && !photoMode && isTerrainTool(mode)
+-    const action = (event.shiftKey && !slope) || event.button === 1 ? 'pan'
++    const painting = mode === 'paint' && event.button === 0 && !orbitMode && !photoMode
++    const action = painting ? 'draw' : (event.shiftKey && !slope) || event.button === 1 ? 'pan'
+       : event.altKey || event.button === 2 || orbitMode || photoMode ? 'orbit' : 'draw'
+     const index = action === 'draw' ? pick(event) : null
+     if (action === 'draw' && index === null) return
+     container.setPointerCapture(event.pointerId)
+-    gesture = { action, slope, id: event.pointerId, x: event.clientX, y: event.clientY, start: index, last: index, indices: index === null ? [] : [index] }
++    gesture = { action, mode, slope, sample: painting && event.altKey, connected: painting && event.shiftKey,
++      id: event.pointerId, x: event.clientX, y: event.clientY, start: index, last: index, indices: index === null ? [] : [index] }
+     if (action === 'draw') {
+       container.focus({ preventScroll: true })
+       focused = index
+@@ -1023,6 +1102,7 @@
+       updateTargetHeight()
+       setView()
+     } else {
++      if (gesture.mode !== mode || gesture.sample || gesture.connected) return
+       const index = pick(event)
+       if (index === null || index === gesture.last) return
+       if (mode === 'model') gesture.indices = [index]
+@@ -1040,7 +1120,7 @@
+     const current = gesture
+     gesture = null
+     container.classList.remove('moving')
+-    if (commit && current.action === 'draw') onStroke(current.indices, current.slope)
++    if (commit && current.action === 'draw' && current.mode === mode && !orbitMode && !photoMode) onStroke(current.indices, current)
+     updateHighlight()
+   }
+   container.addEventListener('pointerup', event => endPointer(event, true))
+@@ -1056,7 +1136,9 @@
+     event.preventDefault()
+     const index = focused ?? indexOf(Math.floor(width / 2), Math.floor(depth / 2))
+     const [x, z] = coord(index)
+-    if (event.key === 'Enter' || event.key === ' ') onStroke([index], event.shiftKey && isTerrainTool(mode))
++    if (event.key === 'Enter' || event.key === ' ') {
++      onStroke([index], { slope: event.shiftKey && isTerrainTool(mode), connected: event.shiftKey, sample: event.altKey })
++    }
+     if (event.key === 'ArrowUp') select(indexOf(x, Math.max(0, z - 1)))
+     if (event.key === 'ArrowDown') select(indexOf(x, Math.min(depth - 1, z + 1)))
+     if (event.key === 'ArrowLeft') select(indexOf(Math.max(0, x - 1), z))
+@@ -1067,12 +1149,15 @@
+     requestAnimationFrame(tick)
+     wind.value = timestamp / 1000
+     renderer.render(scene, camera)
++    colorMaterials.disposeUnused()
+   }
+   requestAnimationFrame(tick)
+ 
+   return {
+     setCells(next) {
++      const before = cells
+       const changed = !surface || next.some((cell, index) => terrainChanged(cells[index], cell))
++      const recolor = !changed && next.every((cell, index) => cell === before[index] || sameStructure(cell, before[index]))
+       cells = next
+       if (changed) {
+         surface = createTerrain(cells)
+@@ -1083,9 +1168,31 @@
+         updateTargetHeight()
+         setView()
+       }
+-      replaceContents(structures)
+-      fillScene(structures, models, cells, wind, surface)
+-      updateProps()
++      if (recolor) {
++        let regroup = false
++        const updatedHouses = new Set()
++        cells.forEach((cell, index) => {
++          if (cell === before[index]) return
++          const entry = renderedWallsAndTowers.get(index)
++          if (entry && (cell.colors !== before[index].colors || cell.preset !== before[index].preset)) {
++            colorMaterials.apply(entry.root, cell)
++          }
++          if (cell.kind !== 'house') return
++          if (effectiveColor(cell, 'roof').toLowerCase() !== effectiveColor(before[index], 'roof').toLowerCase()) regroup = true
++          updatedHouses.add(houseBlocks(before).byTile.get(index).index)
++        })
++        if (regroup) syncHouses(before)
++        else for (const index of updatedHouses) updateHouseColors(renderedHouses.get(index))
++      } else {
++        clearBuildings(renderedHouses)
++        clearBuildings(renderedWallsAndTowers)
++        replaceContents(houses)
++        replaceContents(structures)
++        fillScene(structures, models, cells, wind, surface, (index, root) => trackBuilding(renderedWallsAndTowers, index, root))
++        syncHouses(before)
++        renderer.shadowMap.needsUpdate = true
++      }
++      updateProps(changed)
+       updateHighlight()
+     },
+     ensureProp,
+@@ -1094,6 +1201,8 @@
+       placement = prop
+       orbitMode = orbit
+       photoMode = photo
++      highlight.material.depthTest = mode !== 'paint'
++      highlight.renderOrder = mode === 'paint' ? 1 : 0
+       container.classList.toggle('orbit', orbit || photo)
+       updateHighlight()
+     },
+diff -ruN a/test/colors.test.mjs b/test/colors.test.mjs
+--- a/test/colors.test.mjs	1970-01-01 08:00:00
++++ b/test/colors.test.mjs	2026-11-30 11:23:41
+@@ -0,0 +1,141 @@
++import assert from 'node:assert/strict'
++import test from 'node:test'
++import { modelColorSlot } from '../src/catalog.mjs'
++import { DEFAULT_PRESET, effectiveColor, isHexColor, PRESETS, SLOTS } from '../src/colors.mjs'
++import { area, depth, houseBlocks, indexOf, modelPlacement, paint, restore, sampleColor, width } from '../src/rules.mjs'
++
++const land = () => Array.from({ length: width * depth }, () => ({ level: 1 }))
++const at = indexOf(20, 20)
++const load = cells => restore(JSON.stringify({ cells, hour: 15 })).cells
++
++test('sáu bộ màu có đủ năm vùng và đúng mã màu mục 3.3', () => {
++  assert.deepEqual(SLOTS, ['roof', 'wall', 'timber', 'base', 'trim'])
++  const expected = [
++    ['Ngói son', '#A4553F', '#EDE3CC', '#6E4630', '#9A9286', '#C9473A'],
++    ['Lưu ly lục', '#4F8A6A', '#E4D6B8', '#9C3A2A', '#A39C8E', '#D8A645'],
++    ['Hoàng cung', '#E6B94E', '#8E2F25', '#6B241B', '#D2CBBB', '#3F6E8C'],
++    ['Thành gạch xám', '#55585E', '#A29E96', '#5E4232', '#7E7A73', '#B23A2F'],
++    ['Thành đất nện', '#6A5240', '#C29E70', '#5A3D2A', '#8F7A60', '#A8432F'],
++    ['Hoài cổ', '#7D6E66', '#D8D0C2', '#5B5048', '#8D877E', '#9C7F5B'],
++  ]
++  const actual = Object.values(PRESETS).map(preset => {
++    const { name, ...colors } = preset
++    assert.deepEqual(Object.keys(colors), SLOTS)
++    assert.ok(Object.values(colors).every(isHexColor))
++    return [name, ...SLOTS.map(slot => colors[slot])]
++  })
++  assert.deepEqual(actual, expected)
++})
++
++test('mái và tường chênh ít nhất 25 điểm phần trăm theo L trong HSL', () => {
++  const lightness = hex => {
++    const channels = hex.slice(1).match(/../g).map(channel => Number.parseInt(channel, 16))
++    return (Math.max(...channels) + Math.min(...channels)) / (2 * 255)
++  }
++  for (const { name, roof, wall } of Object.values(PRESETS)) {
++    assert.ok(Math.abs(lightness(roof) - lightness(wall)) >= 0.25, name)
++  }
++})
++
++test('màu hiệu lực ưu tiên màu sơn, rồi bộ màu, rồi Ngói son', () => {
++  const preset = 'hoang-cung'
++  const cell = { preset, colors: { roof: '#123456', timber: '#bad' } }
++  assert.equal(effectiveColor(cell, 'roof'), '#123456')
++  assert.equal(effectiveColor(cell, 'wall'), PRESETS[preset].wall)
++  assert.equal(effectiveColor(cell, 'timber'), PRESETS[preset].timber)
++  assert.equal(effectiveColor({}, 'roof'), PRESETS[DEFAULT_PRESET].roof)
++  assert.equal(effectiveColor({ preset: '__proto__' }, 'roof'), PRESETS[DEFAULT_PRESET].roof)
++})
++
++test('restore chuyển mái cũ, giữ tháp tròn và lọc từng giá trị màu sai', () => {
++  const cells = land()
++  cells[at] = { level: 1, kind: 'house', variant: 1, roof: 'jade' }
++  cells[at + 1] = { level: 1, kind: 'house', variant: 1, roof: 'clay' }
++  cells[at + 2] = { level: 1, kind: 'tower', variant: 2, roof: 'stone' }
++  cells[at + 3] = { level: 1, kind: 'wall', preset: 'constructor', colors: { roof: '#AaBBCC', wall: '#123', base: 12, other: '#123456' } }
++  cells[at + 4] = { level: 1, kind: 'tower', variant: 1, preset: 'hoang-cung', shape: 'round', roof: 'invalid', colors: 'invalid' }
++  cells[at + 5] = { level: 1, prop: { id: 'rammed-earth-farmhouse-6432fc', turn: 0, scale: 2, colors: { roof: '#GG0000', trim: '#fedcba' } } }
++  const restored = load(cells)
++  assert.equal(restored[at].preset, 'luu-ly-luc')
++  assert.equal(restored[at + 1].preset, DEFAULT_PRESET)
++  assert.deepEqual(restored[at + 2], { level: 1, kind: 'tower', variant: 2, preset: 'thanh-gach-xam', shape: 'round' })
++  assert.deepEqual(restored[at + 3], { level: 1, kind: 'wall', preset: DEFAULT_PRESET, colors: { roof: '#aabbcc' } })
++  assert.deepEqual(restored[at + 4], { level: 1, kind: 'tower', variant: 1, preset: 'hoang-cung', shape: 'round' })
++  assert.deepEqual(restored[at + 5].prop.colors, { trim: '#fedcba' })
++  assert.equal(restored[at].roof, undefined)
++  assert.deepEqual(load(restored), restored)
++})
++
++test('màu thành gạch xám độc lập với hình tháp, kịch bản tạo cảnh cũ vẫn dựng được tháp tròn', () => {
++  const next = paint(land(), 'tower', [at], { height: 1, preset: 'thanh-gach-xam' })
++  assert.deepEqual(next[at], { level: 1, kind: 'tower', variant: 1, preset: 'thanh-gach-xam' })
++  const legacy = paint(next, 'tower', [at + 1], { height: 1, roof: 'stone' })
++  const changed = paint(legacy, 'paint', [at + 1], { slot: 'roof', color: '#123456' })
++  assert.equal(changed[at + 1].shape, 'round')
++  assert.equal(changed[at + 1].preset, 'thanh-gach-xam')
++  assert.equal(changed[at + 1].roof, undefined)
++})
++
++test('sơn một ô nhà 2 × 2 đổi mái cả khối và giữ nguyên nhà sát cạnh khác mái', () => {
++  const square = area(at, at + width + 1)
++  const neighbor = at + 2
++  const cells = paint(paint(land(), 'house', square, { height: 1 }), 'house', [neighbor], { height: 1, preset: 'luu-ly-luc' })
++  const painted = paint(cells, 'paint', [square.at(-1)], { slot: 'roof', color: '#112233' })
++  for (const index of square) {
++    assert.deepEqual(painted[index].colors, { roof: '#112233' })
++    assert.equal(cells[index].colors, undefined)
++    assert.equal(sampleColor(painted, index, 'roof'), '#112233')
++  }
++  assert.equal(painted[neighbor], cells[neighbor])
++  assert.equal(paint(painted, 'paint', square, { slot: 'roof', color: '#112233' }), painted)
++  assert.deepEqual(load(painted), painted)
++})
++
++test('Shift + sơn lan hết tường chữ L theo cạnh chung', () => {
++  const run = area(at, at + 4)
++  const bend = area(at + 4 + width, at + 4 + 5 * width)
++  const diagonal = at + 5 + 6 * width
++  const fort = paint(land(), 'wall', [...run, ...bend, diagonal], { preset: 'thanh-dat-nen' })
++  const tower = at - 1
++  const cells = paint(fort, 'tower', [tower], { height: 1, preset: 'hoai-co' })
++  const painted = paint(cells, 'paint', [bend.at(-1)], { slot: 'wall', color: '#aabbcc', connected: true })
++  assert.equal(painted.filter((cell, index) => cell !== cells[index]).length, 10)
++  for (const index of [...run, ...bend]) assert.deepEqual(painted[index].colors, { wall: '#aabbcc' })
++  assert.equal(painted[diagonal], cells[diagonal])
++  assert.equal(painted[tower], cells[tower])
++})
++
++test('hai nhà liền kề gộp mái dựa trên màu hiệu lực và giữ cao độ, số tầng', () => {
++  const cells = paint(paint(land(), 'house', [at], { height: 1 }), 'house', [at + 1], { height: 1, preset: 'luu-ly-luc' })
++  assert.equal(houseBlocks(cells).blocks.length, 2)
++  const merged = paint(cells, 'paint', [at + 1], { slot: 'roof', color: PRESETS[DEFAULT_PRESET].roof })
++  assert.deepEqual(houseBlocks(merged).blocks.map(block => block.indices), [[at, at + 1]])
++  assert.equal(sampleColor(merged, at, 'wall'), PRESETS[DEFAULT_PRESET].wall)
++  assert.equal(sampleColor(merged, at + 1, 'wall'), PRESETS['luu-ly-luc'].wall)
++  const differentFloor = paint(merged, 'house', [at + 1], { height: 2 })
++  assert.equal(houseBlocks(differentFloor).blocks.length, 2)
++  assert.equal(houseBlocks(paint(merged, 'raise', [at + 1])).blocks.length, 2)
++})
++
++test('sơn và hút màu trên một ô dưới chân mẫu kho tác động đúng mẫu', () => {
++  const cells = land()
++  const prop = { id: 'rammed-earth-farmhouse-6432fc', turn: 0, scale: 2 }
++  const placed = paint(cells, 'model', [at], { prop })
++  const footprint = modelPlacement(cells, at, prop).indices
++  const otherTile = footprint.find(index => index !== at)
++  assert.notEqual(otherTile, undefined)
++  const painted = paint(placed, 'paint', [otherTile], { slot: 'timber', color: '#123456' })
++  assert.deepEqual(painted[at].prop, { ...prop, colors: { timber: '#123456' } })
++  assert.equal(painted[otherTile], placed[otherTile])
++  assert.equal(sampleColor(painted, otherTile, 'timber'), '#123456')
++  assert.deepEqual(load(painted), painted)
++})
++
++test('bản đồ vùng của catalog ưu tiên tên khai báo rồi suy ra từ tên material hoặc mesh', () => {
++  assert.equal(modelColorSlot({ slots: { trim: ['Door'] } }, 'Roof', 'Door'), 'trim')
++  assert.equal(modelColorSlot({}, 'Ngói cũ', 'Stone'), 'roof')
++  assert.equal(modelColorSlot({}, 'Unset', 'door-leaf'), 'timber')
++  assert.equal(modelColorSlot({}, 'Stone steps', 'Unclassified'), 'base')
++  assert.equal(modelColorSlot({}, 'Cloth', 'Unclassified'), 'trim')
++  assert.equal(modelColorSlot({}, '', 'Unclassified'), 'wall')
++})

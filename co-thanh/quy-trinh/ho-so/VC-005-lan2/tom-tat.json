@@ -1,0 +1,69 @@
+{
+  "luot": "VC-005-lan2",
+  "ve": "VC-005",
+  "vai": "dev",
+  "bat_dau": "2026-11-30T03:54:14.094Z",
+  "giay": 656,
+  "ma_thoat": 0,
+  "token": {
+    "input_tokens": 3067131,
+    "cached_input_tokens": 2971264,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 27694,
+    "reasoning_output_tokens": 9657
+  },
+  "so_lenh": 53,
+  "lenh_loi": 14,
+  "tep_doc": [
+    "README.md",
+    "build.mjs",
+    "quy-trinh/QUY-TRINH.md",
+    "quy-trinh/canh-doc.mjs",
+    "quy-trinh/kiem-chung-canh.mjs",
+    "src/rules.mjs",
+    "src/scale.mjs",
+    "src/terrain.mjs",
+    "src/world.js",
+    "test/terrain.test.mjs"
+  ],
+  "tep_doi": [
+    {
+      "tep": "src/rules.mjs",
+      "them": 103,
+      "bot": 21
+    },
+    {
+      "tep": "src/scale.mjs",
+      "them": 3,
+      "bot": 2
+    },
+    {
+      "tep": "src/terrain.mjs",
+      "them": 198,
+      "bot": 69
+    },
+    {
+      "tep": "src/world.js",
+      "them": 2,
+      "bot": 5
+    },
+    {
+      "tep": "test/terrain.test.mjs",
+      "them": 76,
+      "bot": 34
+    },
+    {
+      "tep": "README.md",
+      "them": 1,
+      "bot": 1
+    }
+  ],
+  "tep_codex_bao_sua": [
+    "README.md",
+    "src/rules.mjs",
+    "src/scale.mjs",
+    "src/terrain.mjs",
+    "src/world.js",
+    "test/terrain.test.mjs"
+  ]
+}

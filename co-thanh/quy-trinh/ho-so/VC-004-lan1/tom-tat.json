@@ -1,0 +1,66 @@
+{
+  "luot": "VC-004-lan1",
+  "ve": "VC-004",
+  "vai": "dev",
+  "bat_dau": "2026-11-30T10:31:40",
+  "giay": 686,
+  "token": {
+    "tong": 142461
+  },
+  "so_lenh": null,
+  "tep_doc": [],
+  "tep_doi": [
+    {
+      "tep": "src/catalog-entries.mjs",
+      "them": 207,
+      "bot": 0
+    },
+    {
+      "tep": "src/catalog.mjs",
+      "them": 31,
+      "bot": 178
+    },
+    {
+      "tep": "src/index.html",
+      "them": 2,
+      "bot": 2
+    },
+    {
+      "tep": "src/main.js",
+      "them": 16,
+      "bot": 6
+    },
+    {
+      "tep": "src/model-bounds.mjs",
+      "them": 5,
+      "bot": 0
+    },
+    {
+      "tep": "src/rules.mjs",
+      "them": 86,
+      "bot": 18
+    },
+    {
+      "tep": "src/scale.mjs",
+      "them": 155,
+      "bot": 2
+    },
+    {
+      "tep": "src/wagon.mjs",
+      "them": 36,
+      "bot": 0
+    },
+    {
+      "tep": "src/world.js",
+      "them": 30,
+      "bot": 48
+    },
+    {
+      "tep": "test/catalog.test.mjs",
+      "them": 130,
+      "bot": 0
+    }
+  ],
+  "dung_lai": true,
+  "ghi_chu": "Lượt này chạy trước khi có hồ sơ chi tiết; dựng lại từ bản sao code, nhật ký và câu trả lời. Bản sao cũ chỉ gồm src/ và test/, nên thay đổi ở tools/ và build.mjs không có trong diff."
+}

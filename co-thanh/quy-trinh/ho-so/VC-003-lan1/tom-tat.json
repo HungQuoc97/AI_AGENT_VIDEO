@@ -1,0 +1,50 @@
+{
+  "luot": "VC-003-lan1",
+  "ve": "VC-003",
+  "vai": "dev",
+  "bat_dau": "2026-11-30T09:48:03",
+  "giay": 436,
+  "token": {
+    "tong": 86683
+  },
+  "so_lenh": 29,
+  "tep_doc": [
+    "README.md",
+    "YEU-CAU-v2.md",
+    "build.mjs",
+    "quy-trinh/QUY-TRINH.md",
+    "quy-trinh/ve/VC-003.md",
+    "src/main.js",
+    "src/rules.mjs",
+    "src/world.js"
+  ],
+  "tep_doi": [
+    {
+      "tep": "src/main.js",
+      "them": 1,
+      "bot": 1
+    },
+    {
+      "tep": "src/rules.mjs",
+      "them": 26,
+      "bot": 13
+    },
+    {
+      "tep": "src/scale.mjs",
+      "them": 123,
+      "bot": 0
+    },
+    {
+      "tep": "src/world.js",
+      "them": 273,
+      "bot": 179
+    },
+    {
+      "tep": "test/scale.test.mjs",
+      "them": 44,
+      "bot": 0
+    }
+  ],
+  "dung_lai": true,
+  "ghi_chu": "Lượt này chạy trước khi có hồ sơ chi tiết; dựng lại từ bản sao code, nhật ký và câu trả lời."
+}

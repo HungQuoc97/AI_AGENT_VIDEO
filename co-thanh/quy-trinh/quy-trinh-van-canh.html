@@ -1,0 +1,234 @@
+<title>Quy trình Vạn Cảnh</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: một cột đọc, sơ đồ làn bơi rộng ở trên, bảng tra cứu bên dưới. Màu lấy từ bộ "Lưu ly lục" của chính game. */
+:root {
+  --bg: #f5f6f2;
+  --surface: #ffffff;
+  --fg: #1d2420;
+  --muted: #5d6a62;
+  --line: #d5dbd4;
+  --accent: #2f7353;
+  --accent-soft: #e2efe7;
+  --warn: #a8542f;
+  --warn-soft: #f6e6dc;
+  --font-body: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131815; --surface: #1b211d; --fg: #e3e9e4; --muted: #9aa89f; --line: #313a34;
+    --accent: #7cc39d; --accent-soft: #1f3329; --warn: #e3946d; --warn-soft: #3a261d;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131815; --surface: #1b211d; --fg: #e3e9e4; --muted: #9aa89f; --line: #313a34;
+  --accent: #7cc39d; --accent-soft: #1f3329; --warn: #e3946d; --warn-soft: #3a261d;
+  color-scheme: dark;
+}
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 64px;
+}
+.wrap { max-width: 1040px; margin: 0 auto; display: grid; gap: 44px; }
+header { display: grid; gap: 10px; max-width: 70ch; }
+.eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.15; margin: 0; font-weight: 700; text-wrap: balance; }
+h2 { font-size: 21px; margin: 0 0 14px; font-weight: 650; text-wrap: balance; }
+p { margin: 0; }
+.lead { color: var(--muted); font-size: 16px; }
+code, .mono { font-family: var(--font-mono); font-size: 13px; }
+code { background: var(--accent-soft); color: var(--fg); padding: 1px 6px; border-radius: 4px; }
+
+figure { margin: 0; display: grid; gap: 12px; }
+.diagram { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+.diagram svg { display: block; min-width: 860px; width: 100%; height: auto; color: var(--fg); }
+figcaption { color: var(--muted); font-size: 14px; max-width: 75ch; }
+
+.states { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pill { font-family: var(--font-mono); font-size: 12.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
+.pill.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.pill.loop { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+.arrow { color: var(--muted); }
+
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+td:first-child { white-space: nowrap; font-weight: 600; }
+
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.rule { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 4px; min-width: 0; }
+.rule b { font-weight: 600; }
+.rule span { color: var(--muted); font-size: 14px; }
+
+.board { display: grid; gap: 6px; }
+.row { display: grid; grid-template-columns: 78px 1fr auto; gap: 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.row .id { font-family: var(--font-mono); font-size: 13px; color: var(--muted); }
+.row .task { min-width: 0; }
+.status { font-family: var(--font-mono); font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.status.done { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.status.next { border-color: var(--warn); color: var(--warn); background: var(--warn-soft); }
+.note { color: var(--muted); font-size: 14px; }
+@media (max-width: 480px) { .row { grid-template-columns: 64px 1fr; } .row .status { grid-column: 2; justify-self: start; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Dự án Vạn Cảnh · cách làm việc</div>
+    <h1>Claude điều phối, Codex làm, bạn duyệt</h1>
+    <p class="lead">Mỗi việc đi qua một vé. Claude (CTO, PO, QA) viết vé và giao cho Codex, chạy bằng tài khoản ChatGPT gói Team. Codex tự đọc repo và làm. Claude review, build, test, chụp ảnh, rồi báo bạn duyệt. Không có gì được commit khi bạn chưa đồng ý.</p>
+  </header>
+
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 1000 470" role="img" aria-label="Sơ đồ làn bơi: chủ dự án đưa yêu cầu, Claude viết vé và giao cho Codex, Codex trả kết quả, Claude review; chưa đạt thì giao lại tối đa 3 lượt, không đạt thì hoàn tác; đạt thì build, test, chụp ảnh và báo chủ dự án duyệt, commit.">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+          </marker>
+          <marker id="ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--warn)"/>
+          </marker>
+          <marker id="ah-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/>
+          </marker>
+        </defs>
+
+        <!-- Làn -->
+        <g font-family="Be Vietnam Pro, system-ui, sans-serif">
+          <rect x="0" y="0" width="1000" height="120" fill="var(--bg)" opacity="0.55"/>
+          <rect x="0" y="330" width="1000" height="140" fill="var(--bg)" opacity="0.55"/>
+          <line x1="0" y1="120" x2="1000" y2="120" stroke="var(--line)" stroke-width="1"/>
+          <line x1="0" y1="330" x2="1000" y2="330" stroke="var(--line)" stroke-width="1"/>
+          <text x="14" y="58" font-size="13" font-weight="600" fill="currentColor">Chủ dự án</text>
+          <text x="14" y="76" font-size="11.5" fill="var(--muted)">bạn</text>
+          <text x="14" y="216" font-size="13" font-weight="600" fill="currentColor">Claude</text>
+          <text x="14" y="234" font-size="11.5" fill="var(--muted)">CTO · PO · QA</text>
+          <text x="14" y="398" font-size="13" font-weight="600" fill="currentColor">Codex</text>
+          <text x="14" y="416" font-size="11.5" fill="var(--muted)">ChatGPT gói Team</text>
+        </g>
+
+        <!-- Hộp -->
+        <g font-family="Be Vietnam Pro, system-ui, sans-serif" text-anchor="middle">
+          <rect x="130" y="38" width="140" height="54" rx="8" fill="var(--surface)" stroke="currentColor" stroke-width="1.2"/>
+          <text x="200" y="61" font-size="13" font-weight="600" fill="currentColor">Yêu cầu</text>
+          <text x="200" y="79" font-size="11.5" fill="var(--muted)">ý tưởng, ưu tiên</text>
+
+          <rect x="840" y="38" width="140" height="54" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.4"/>
+          <text x="910" y="61" font-size="13" font-weight="600" fill="currentColor">Duyệt</text>
+          <text x="910" y="79" font-size="11.5" fill="var(--muted)">cho phép commit</text>
+
+          <rect x="130" y="160" width="140" height="54" rx="8" fill="var(--surface)" stroke="currentColor" stroke-width="1.2"/>
+          <text x="200" y="183" font-size="13" font-weight="600" fill="currentColor">Viết vé</text>
+          <text x="200" y="201" font-size="11.5" fill="var(--muted)">ve/VC-xxx.md</text>
+
+          <rect x="320" y="160" width="140" height="54" rx="8" fill="var(--surface)" stroke="currentColor" stroke-width="1.2"/>
+          <text x="390" y="183" font-size="13" font-weight="600" fill="currentColor">Giao việc</text>
+          <text x="390" y="201" font-size="11.5" fill="var(--muted)">lưu bản sao snap/</text>
+
+          <rect x="560" y="160" width="140" height="54" rx="8" fill="var(--surface)" stroke="currentColor" stroke-width="1.2"/>
+          <text x="630" y="183" font-size="13" font-weight="600" fill="currentColor">Review</text>
+          <text x="630" y="201" font-size="11.5" fill="var(--muted)">theo tiêu chí vé</text>
+
+          <rect x="740" y="160" width="140" height="54" rx="8" fill="var(--surface)" stroke="currentColor" stroke-width="1.2"/>
+          <text x="810" y="183" font-size="13" font-weight="600" fill="currentColor">Kiểm chứng</text>
+          <text x="810" y="201" font-size="11.5" fill="var(--muted)">build · test · ảnh</text>
+
+          <rect x="560" y="256" width="140" height="54" rx="8" fill="var(--warn-soft)" stroke="var(--warn)" stroke-width="1.2"/>
+          <text x="630" y="279" font-size="13" font-weight="600" fill="currentColor">Hoàn tác</text>
+          <text x="630" y="297" font-size="11.5" fill="var(--muted)">Claude làm / tách vé</text>
+
+          <rect x="320" y="380" width="140" height="54" rx="8" fill="var(--surface)" stroke="currentColor" stroke-width="1.2"/>
+          <text x="390" y="403" font-size="13" font-weight="600" fill="currentColor">Làm vé</text>
+          <text x="390" y="421" font-size="11.5" fill="var(--muted)">tự đọc repo</text>
+        </g>
+
+        <!-- Mũi tên -->
+        <g fill="none" stroke="currentColor" stroke-width="1.4" font-family="Be Vietnam Pro, system-ui, sans-serif">
+          <line x1="200" y1="92" x2="200" y2="157" marker-end="url(#ah)"/>
+          <line x1="270" y1="187" x2="317" y2="187" marker-end="url(#ah)"/>
+          <line x1="390" y1="214" x2="390" y2="377" marker-end="url(#ah)"/>
+          <polyline points="460,407 520,407 520,187 557,187" marker-end="url(#ah)"/>
+          <line x1="700" y1="187" x2="737" y2="187" stroke="var(--accent)" marker-end="url(#ah-acc)"/>
+          <polyline points="810,160 810,65 837,65" stroke="var(--accent)" marker-end="url(#ah-acc)"/>
+          <line x1="630" y1="214" x2="630" y2="253" stroke="var(--warn)" marker-end="url(#ah-warn)"/>
+          <path d="M610,160 C610,128 410,128 410,157" stroke="var(--warn)" stroke-dasharray="5 4" marker-end="url(#ah-warn)"/>
+        </g>
+        <g font-family="Be Vietnam Pro, system-ui, sans-serif" font-size="11.5">
+          <text x="208" y="130" fill="var(--muted)">giao việc</text>
+          <text x="398" y="300" fill="var(--muted)">vai + vé</text>
+          <text x="528" y="300" fill="var(--muted)">kết quả</text>
+          <text x="528" y="315" fill="var(--muted)">+ file đổi</text>
+          <text x="718" y="180" fill="var(--accent)" text-anchor="middle">đạt</text>
+          <text x="818" y="110" fill="var(--accent)">báo cáo + ảnh</text>
+          <text x="638" y="240" fill="var(--warn)">3 lượt chưa đạt</text>
+          <text x="510" y="137" fill="var(--warn)" text-anchor="middle">chưa đạt: giao lại kèm lỗi (tối đa 3 lượt)</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption>Codex chỉ nằm trong vòng giữa. Mọi thứ ra khỏi vòng đó (đạt, hoàn tác, báo cáo) đều do Claude quyết và kiểm chứng. Đến bạn chỉ có những việc đã build, test và có ảnh.</figcaption>
+  </figure>
+
+  <section>
+    <h2>Trạng thái của một vé</h2>
+    <div class="states" aria-label="Các trạng thái vé theo thứ tự">
+      <span class="pill">MOI</span><span class="arrow">→</span>
+      <span class="pill">DA-GIAO</span><span class="arrow">→</span>
+      <span class="pill">CHO-REVIEW</span><span class="arrow">⇄</span>
+      <span class="pill loop">SUA</span><span class="arrow">→</span>
+      <span class="pill">DA-GHEP</span><span class="arrow">→</span>
+      <span class="pill on">DA-DUYET</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Mỗi bước làm gì</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Bước</th><th>Ai</th><th>Làm gì</th><th>Lệnh hoặc nơi lưu</th></tr></thead>
+        <tbody>
+          <tr><td>Yêu cầu</td><td>Bạn</td><td>Nói điều muốn có. Claude hỏi lại nếu chưa rõ.</td><td>Trong chat với Claude</td></tr>
+          <tr><td>Viết vé</td><td>Claude</td><td>Viết mục tiêu, phạm vi, ngoài phạm vi, tiêu chí nghiệm thu đo được. Một vé tối đa khoảng 300 dòng thay đổi.</td><td><code>quy-trinh/ve/VC-xxx.md</code></td></tr>
+          <tr><td>Giao việc</td><td>Claude</td><td>Gửi prompt vai cùng nội dung vé cho Codex. Với vai dev, lưu bản sao <code>src/</code> và <code>test/</code> trước khi Codex sửa.</td><td><code>node co-thanh/quy-trinh/giao-codex.mjs VC-xxx</code></td></tr>
+          <tr><td>Làm vé</td><td>Codex</td><td>Tự đọc repo. Vai nghiên cứu và thiết kế chỉ được đọc. Vai dev chỉ sửa trong <code>co-thanh/</code> và không commit.</td><td>Câu trả lời lưu ở <code>tra-loi/VC-xxx-lanN.md</code></td></tr>
+          <tr><td>Review</td><td>Claude</td><td>Đối chiếu từng tiêu chí, đọc diff, ghi kết quả vào mục Review của vé.</td><td>Chưa đạt: <code>giao-codex.mjs VC-xxx --sua "…"</code></td></tr>
+          <tr><td>Hoàn tác</td><td>Claude</td><td>Sau 3 lượt vẫn chưa đạt: trả code về bản sao, rồi Claude tự làm phần còn lại hoặc tách vé nhỏ hơn.</td><td><code>giao-codex.mjs --hoan VC-xxx-lanN</code></td></tr>
+          <tr><td>Kiểm chứng</td><td>Claude</td><td>Build, chạy test, chụp ảnh trong trình duyệt. Không tin câu "đã test" của Codex.</td><td><code>node co-thanh/build.mjs</code>, ảnh ở <code>kiem-tra/</code></td></tr>
+          <tr><td>Duyệt</td><td>Bạn</td><td>Xem báo cáo ngắn và ảnh, đồng ý thì Claude commit.</td><td>Trong chat với Claude</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Claude dừng lại hỏi bạn khi</h2>
+    <div class="rules">
+      <div class="rule"><b>Đổi điều đã chốt</b><span>Phạm vi, bảng kích thước thật, 6 bộ màu.</span></div>
+      <div class="rule"><b>Thêm thứ từ bên ngoài</b><span>Thư viện mới, mô hình hay âm thanh lấy từ nơi khác.</span></div>
+      <div class="rule"><b>Vé không qua được</b><span>Sau 3 lượt sửa, trước khi tự làm hoặc tách vé.</span></div>
+      <div class="rule"><b>Trước khi commit hoặc push</b><span>Luôn cần bạn đồng ý cho từng lần.</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Bảng việc hiện tại</h2>
+    <div class="board">
+      <div class="row"><span class="id">VC-001</span><span class="task">Nghiên cứu Tiny Glade, đề xuất tính năng</span><span class="status done">DA-DUYET</span></div>
+      <div class="row"><span class="id">VC-002</span><span class="task">Gộp 6 tính năng P0 vào YEU-CAU-v2</span><span class="status done">DA-DUYET</span></div>
+      <div class="row"><span class="id">VC-003</span><span class="task">Tỉ lệ thật: lưới 4 m, cao độ tầng, camera, sương, bóng</span><span class="status next">VÉ TIẾP THEO</span></div>
+      <div class="row"><span class="id">VC-004</span><span class="task">Kích thước thật cho kho mô hình</span><span class="status">MOI</span></div>
+      <div class="row"><span class="id">VC-005</span><span class="task">Địa hình chuyển tiếp mượt</span><span class="status">MOI</span></div>
+      <div class="row"><span class="id">VC-006</span><span class="task">Vùng màu, công cụ Sơn, 6 bộ màu</span><span class="status">MOI</span></div>
+      <div class="row"><span class="id">VC-007</span><span class="task">Bộ phận công trình và khóa chỉnh tay</span><span class="status">MOI</span></div>
+      <div class="row"><span class="id">VC-008–016</span><span class="task">Mái cong, cột xà, cửa, tường thành, cổng và hào, đường lát đá, trang trí, mẫu Thành huyện, bản lưu</span><span class="status">MOI</span></div>
+    </div>
+    <p class="note" style="margin-top:12px">Ở bước nghiên cứu, VC-001 được làm qua ChatGPT trên Chrome (gói Free). Từ VC-003, mọi vé đi qua Codex gói Team. Chrome chỉ còn là kênh dự phòng.</p>
+  </section>
+</div>

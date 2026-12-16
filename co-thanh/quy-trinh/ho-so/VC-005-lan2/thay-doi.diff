@@ -1,0 +1,754 @@
+diff -ruN a/src/rules.mjs b/src/rules.mjs
+--- a/src/rules.mjs	2026-11-30 10:54:14
++++ b/src/rules.mjs	2026-11-30 11:03:05
+@@ -1,6 +1,6 @@
+ import { allowedSurface, catalogById, modelScaleIndex, modelVariation } from './catalog.mjs'
+ 
+-import { CELL, GRID_D, GRID_W, LEVEL_HEIGHTS } from './scale.mjs'
++import { CELL, GRID_D, GRID_W, LEVEL_HEIGHTS, TERRAIN } from './scale.mjs'
+ 
+ export const width = GRID_W
+ export const depth = GRID_D
+@@ -19,8 +19,8 @@
+   wall: { label: 'Tường', hint: 'Kéo một nét để vẽ tường. Góc gấp sẽ có tháp.' },
+   tower: { label: 'Tháp', hint: 'Bấm lên đất để dựng tháp.' },
+   path: { label: 'Đường', hint: 'Kéo qua đất, dốc hoặc nước để tạo đường, bậc thang hoặc cầu.' },
+-  raise: { label: 'Nâng đất', hint: 'Kéo để nâng một tầng. Giữ Shift để tạo dốc.' },
+-  lower: { label: 'Hạ đất', hint: 'Kéo để hạ một tầng. Giữ Shift để tạo dốc.' },
++  raise: { label: 'Nâng đất', hint: 'Kéo để nâng một tầng. Giữ Shift để vuốt dốc các mép mới.' },
++  lower: { label: 'Hạ đất', hint: 'Kéo để hạ một tầng. Giữ Shift khi kéo dọc vách để nối hai tầng bằng dốc.' },
+   tree: { label: 'Cây', hint: 'Kéo để trồng liễu và cụm tre.' },
+   decor: { label: 'Trang trí', hint: 'Kéo để rải đèn, bụi hoa và đồ gốm.' },
+   erase: { label: 'Tẩy', hint: 'Kéo để xóa công trình, cây hoặc đường.' },
+@@ -123,9 +123,85 @@
+ }
+ 
+ export function needsStairs(cells, index, other) {
+-  return cells[other]?.kind === 'path' && cells[other].level > cells[index].level && slopeAcross(cells, index) !== other
++  return cells[other]?.kind === 'path' && cells[other].level > cells[index].level
++    && !cells[index].slope && !cells[other].slope
+ }
+ 
++// Each new raised edge is a source for the inward ramp and its shoulders.
++export function raisedSlopeEdges(cells) {
++  const fronts = []
++  cells.forEach(({ level, slopeEdges }, index) => {
++    if (!slopeEdges) return
++    const [x, z] = coord(index)
++    adjacent.forEach(([dx, dz], edge) => {
++      const other = cells[cellAcross(index, edge)]
++      if (!(slopeEdges & (1 << edge)) || !other?.level || other.level !== level - 1) return
++      const tip = cells[cellAcross(index, (edge + 1) % adjacent.length)]?.level !== level
++        && cells[cellAcross(index, (edge + adjacent.length - 1) % adjacent.length)]?.level !== level
++      fronts.push({ index, edge, x: x + dx / 2, z: z + dz / 2, dx, dz, level, tip })
++    })
++  })
++  return fronts
++}
++
++export function distanceToSlopeEdge(front, x, z, inset = 0) {
++  const along = (x - front.x) * front.dx + (z - front.z) * front.dz
++  const across = (x - front.x) * front.dz - (z - front.z) * front.dx
++  return Math.hypot(Math.max(0, Math.abs(along) - inset), Math.max(0, Math.abs(across) - 0.5 - inset))
++}
++
++export function visitRaisedSlopeTiles(cells, visit, reach = TERRAIN.slopeLength / size) {
++  const search = Math.ceil(reach + 1)
++  for (const front of raisedSlopeEdges(cells)) {
++    const [x, z] = coord(front.index)
++    for (let row = Math.max(0, z - search); row <= Math.min(depth - 1, z + search); row += 1) {
++      for (let col = Math.max(0, x - search); col <= Math.min(width - 1, x + search); col += 1) {
++        const index = indexOf(col, row)
++        if (cells[index].level === front.level && distanceToSlopeEdge(front, col, row, 0.5) < reach) visit(index, front)
++      }
++    }
++  }
++}
++
++function paintRaisedSlopes(before, next, selected) {
++  const raised = new Set()
++  for (const index of selected) {
++    if (!before[index]?.level || next[index].level !== before[index].level + 1) continue
++    raised.add(index)
++    let slopeEdges = 0
++    adjacent.forEach((_, edge) => {
++      const across = cellAcross(index, edge)
++      if (!selected.has(across) && next[across]?.level === before[index].level) slopeEdges |= 1 << edge
++    })
++    if (slopeEdges) next[index] = { ...next[index], slopeEdges }
++  }
++  visitRaisedSlopeTiles(next, (index, front) => {
++    if (raised.has(front.index) && raised.has(index)) {
++      const cell = next[index]
++      cell.slope = true
++      // A zero mask marks the interior of a ramp and distinguishes it from legacy saves.
++      cell.slopeEdges ??= 0
++    }
++  })
++}
++
++function cleanRaisedSlopes(cells) {
++  const covered = new Set()
++  const masks = new Map()
++  for (const { index, edge } of raisedSlopeEdges(cells)) masks.set(index, (masks.get(index) ?? 0) | (1 << edge))
++  visitRaisedSlopeTiles(cells, index => covered.add(index))
++  cells.forEach((cell, index) => {
++    if (cell.slopeEdges === undefined) return
++    const mask = masks.get(index) ?? 0
++    if (!covered.has(index)) {
++      const { slope, slopeEdges, ...flat } = cell
++      cells[index] = flat
++    } else if (mask !== cell.slopeEdges) {
++      cells[index] = { ...cell, slopeEdges: mask }
++    }
++  })
++}
++
+ function existingSlopeEdges(cells, selected, step) {
+   const pairs = []
+   for (const index of selected) {
+@@ -219,11 +295,16 @@
+   const occupied = occupiedModels(cells)
+   return next.some((cell, index) => {
+     const before = cells[index]
+-    return (cell.level !== before.level || cell.slope !== before.slope || cell.slopeEdge !== before.slopeEdge)
++    return terrainChanged(before, cell)
+       && (before.prop || occupied.has(index) || ['house', 'wall', 'tower', 'path'].includes(before.kind))
+   })
+ }
+ 
++export function terrainChanged(before, after) {
++  return before.level !== after.level || before.slope !== after.slope
++    || before.slopeEdge !== after.slopeEdge || before.slopeEdges !== after.slopeEdges
++}
++
+ export function modelPlacement(cells, index, prop) {
+   return placementAt(cells, index, prop, occupiedModels(cells))
+ }
+@@ -248,7 +329,7 @@
+   const selected = new Set(selection)
+   const terrainEdit = isTerrainTool(tool)
+   const step = tool === 'raise' ? 1 : -1
+-  const existingEdges = terrainEdit && options.slope ? existingSlopeEdges(cells, selected, step) : []
++  const existingEdges = tool === 'lower' && options.slope ? existingSlopeEdges(cells, selected, step) : []
+   const occupied = tool === 'model' ? new Map(occupiedModels(cells)) : occupiedModels(cells)
+   function removeProp(index) {
+     const { prop, ...remaining } = next[index]
+@@ -277,40 +358,40 @@
+       if (partner >= 0 && !selected.has(partner)) continue
+       const level = Math.min(heights.length - 1, Math.max(0, cell.level + step))
+       if (level === cell.level) continue
+-      const { slope, slopeEdge, prop } = cell
+-      next[index] = level ? { ...cell, level } : { level, ...(prop && { prop }) }
+-      if (slope) {
+-        delete next[index].slope
+-        delete next[index].slopeEdge
+-      }
++      const { slope, slopeEdge, slopeEdges, ...flat } = cell
++      next[index] = level ? { ...flat, level } : { level, ...(cell.prop && { prop: cell.prop }) }
+     } else if (tool === 'erase') {
+       const owner = cells[index].prop ? index : occupied.get(index)?.[0]
+       if (owner !== undefined) {
+         removeProp(owner)
+       } else if (cell.kind) {
+-        const { level, slope, slopeEdge } = cell
+-        next[index] = { level, ...(slope && { slope, slopeEdge }) }
++        const { level, slope, slopeEdge, slopeEdges } = cell
++        next[index] = { level, ...(slope && { slope }), ...(slopeEdge !== undefined && { slopeEdge }), ...(slopeEdges !== undefined && { slopeEdges }) }
+       }
+     } else if (tool === 'path') {
+       if (!cell.level && occupied.has(index)) continue
+       const style = options.path
+       const axis = pathDirections.get(index)
+       if (cell.kind !== tool || cell.style !== style || cell.axis !== axis) {
+-        const { level, prop, slope, slopeEdge } = cell
+-        next[index] = { level, ...(prop && { prop }), ...(slope && { slope, slopeEdge }), kind: tool, style, axis }
++        const { level, prop, slope, slopeEdge, slopeEdges } = cell
++        next[index] = { level, ...(prop && { prop }), ...(slope && { slope }),
++          ...(slopeEdge !== undefined && { slopeEdge }), ...(slopeEdges !== undefined && { slopeEdges }), kind: tool, style, axis }
+       }
+     } else if (cell.level && !blocksSlope(tool, cell) && !occupied.has(index) && Object.hasOwn(tools, tool)) {
+       const variant = tool === 'house' || tool === 'tower' ? options.height : undefined
+       const roof = tool === 'house' || tool === 'tower' ? options.roof : undefined
+       if (cell.kind !== tool || cell.variant !== variant || cell.roof !== roof) {
+-        const { level, prop, slope, slopeEdge } = cell
+-        next[index] = { level, ...(prop && { prop }), ...(slope && { slope, slopeEdge }), kind: tool, variant, roof }
++        const { level, prop, slope, slopeEdge, slopeEdges } = cell
++        next[index] = { level, ...(prop && { prop }), ...(slope && { slope }),
++          ...(slopeEdge !== undefined && { slopeEdge }), ...(slopeEdges !== undefined && { slopeEdges }), kind: tool, variant, roof }
+       }
+     }
+   }
+   if (terrainEdit) {
+     if (existingEdges.length) paintSlopes(next, existingEdges)
+-    else if (options.slope) paintSlopes(next, newSlopeEdges(cells, next, selected), cells)
++    else if (options.slope && tool === 'lower') paintSlopes(next, newSlopeEdges(cells, next, selected), cells)
++    if (options.slope && tool === 'raise') paintRaisedSlopes(cells, next, selected)
++    cleanRaisedSlopes(next)
+     next.forEach((cell, index) => {
+       if (cell.slopeEdge !== undefined && slopeAcross(next, index) < 0) {
+         const { slope, slopeEdge, ...flat } = cell
+@@ -338,9 +419,10 @@
+       || (cell.style !== undefined && !['dirt', 'stone'].includes(cell.style))
+       || (cell.axis !== undefined && !['x', 'z'].includes(cell.axis)))) return null
+     const cells = saved.cells.map(savedCell => {
+-      const { slope, slopeEdge, ...base } = savedCell
++      const { slope, slopeEdge, slopeEdges, ...base } = savedCell
++      const validEdges = Number.isInteger(slopeEdges) && slopeEdges >= 0 && slopeEdges < (1 << adjacent.length)
+       const cell = slope === true && base.level
+-        ? { ...base, slope, ...(Number.isInteger(slopeEdge) && adjacent[slopeEdge] && { slopeEdge }) }
++        ? { ...base, slope, ...(Number.isInteger(slopeEdge) && adjacent[slopeEdge] && { slopeEdge }), ...(validEdges && { slopeEdges }) }
+         : base
+       if (cell.prop === undefined) return cell
+       const { prop, ...terrain } = cell
+diff -ruN a/src/scale.mjs b/src/scale.mjs
+--- a/src/scale.mjs	2026-11-30 10:54:14
++++ b/src/scale.mjs	2026-11-30 11:00:57
+@@ -233,8 +233,9 @@
+ export const SCATTER_LIMITS = { grass: 4800, rocks: 320 }
+ 
+ export const TERRAIN = {
+-  seabed: -0.65, meshStep: CELL / 4, cornerRadius: CELL * 0.375, edgeJitter: CELL * 0.08,
+-  slopeLength: CELL * 2, brushRadii: Object.freeze([CELL, CELL * 2, CELL * 4]), defaultBrushRadius: CELL * 2,
++  seabed: -0.65, meshStep: CELL / 4, contourRadius: CELL * 1.5, edgeJitter: CELL * 0.08,
++  slopeLength: CELL * 2, maxSlopeGrade: 0.78,
++  brushRadii: Object.freeze([CELL, CELL * 2, CELL * 4]), defaultBrushRadius: CELL * 2,
+   highlightLift: 0.065, foundationInset: 0.015, foundationOverlap: 0.025,
+ }
+ export const WATER = {
+diff -ruN a/src/terrain.mjs b/src/terrain.mjs
+--- a/src/terrain.mjs	2026-11-30 10:54:14
++++ b/src/terrain.mjs	2026-11-30 11:02:37
+@@ -1,17 +1,134 @@
+-import { adjacent, cellAcross, coord, depth, heights, inBounds, indexOf, position, size, slopeAcross, width } from './rules.mjs'
++import { adjacent, cellAcross, coord, depth, distanceToSlopeEdge, heights, inBounds, indexOf, position, size, slopeAcross, visitRaisedSlopeTiles, width } from './rules.mjs'
+ import { MAP_DEPTH, MAP_WIDTH, TERRAIN, WATER_LEVEL } from './scale.mjs'
+ 
+ const divisions = size / TERRAIN.meshStep
+ const stride = width + 1
+ const mapX = -MAP_WIDTH / 2
+ const mapZ = -MAP_DEPTH / 2
+-const cornerOffset = TERRAIN.cornerRadius * (1 - Math.SQRT1_2)
+-const cornerFalloff = size / (2 * cornerOffset)
++const contourSteps = Math.round(TERRAIN.contourRadius / TERRAIN.meshStep)
++const contourMargin = size / 2 - TERRAIN.meshStep / 2
+ const corners = [[0, 0], [1, 0], [1, 1], [0, 1]]
+-const quadrants = [[0, 0], [-1, 0], [-1, -1], [0, -1]]
+ const heightOf = level => level ? heights[level] : TERRAIN.seabed
+ const mix = (a, b, t) => a + (b - a) * t
++const clamp = (value, low, high) => Math.max(low, Math.min(high, value))
++const smooth = fraction => {
++  const t = clamp(fraction, 0, 1)
++  return t * t * (3 - 2 * t)
++}
+ 
++function contourBoundaries(levels, ramps) {
++  const columns = width * divisions + 1
++  const nodes = new Map()
++  const edges = new Map()
++  const pinned = new Set()
++
++  function node(id) {
++    if (!nodes.has(id)) nodes.set(id, { id, links: [] })
++    return nodes.get(id)
++  }
++
++  // Trace each shared level break on the fine lattice before moving any of its vertices.
++  for (let z = 0; z <= depth; z += 1) {
++    for (let x = 0; x <= width; x += 1) {
++      const vertex = z * stride + x
++      for (const horizontal of [true, false]) {
++        if (horizontal ? x === width : z === depth) continue
++        const a = inBounds(x, z) ? indexOf(x, z) : -1
++        const [bx, bz] = horizontal ? [x, z - 1] : [x - 1, z]
++        const b = inBounds(bx, bz) ? indexOf(bx, bz) : -1
++        const start = divisions * (z * columns + x)
++        const step = horizontal ? 1 : columns
++        if (ramps[a] || ramps[b]) {
++          pinned.add(start)
++          pinned.add(start + divisions * step)
++          continue
++        }
++        const low = Math.min(levels[a] ?? 0, levels[b] ?? 0)
++        const high = Math.max(levels[a] ?? 0, levels[b] ?? 0)
++        if (low === high) continue
++        const band = low * heights.length + high
++        const chain = Array.from({ length: divisions + 1 }, (_, i) => node(start + i * step))
++        for (let i = 1; i < chain.length; i += 1) {
++          const forward = horizontal ? levels[a] === high : levels[b] === high
++          chain[i - 1].links.push({ band, forward, next: chain[i] })
++          chain[i].links.push({ band, forward: !forward, next: chain[i - 1] })
++        }
++        edges.set(2 * vertex + Number(horizontal), chain)
++      }
++    }
++  }
++
++  const grid = id => [id % columns, Math.floor(id / columns)]
++  const world = (x, z) => [mapX + x * TERRAIN.meshStep, mapZ + z * TERRAIN.meshStep]
++  const offset = (origin, value) => origin + clamp(value, -contourMargin, contourMargin)
++  for (const current of nodes.values()) {
++    const [x, z] = grid(current.id)
++    const [wx, wz] = world(x, z)
++    current.point = [wx, wz]
++    const [first, second] = current.links
++    if (current.links.length !== 2 || first.band !== second.band || pinned.has(current.id)) continue
++
++    // A symmetric weighted average follows the contour through several cells.
++    // Stop at junctions so the adjacent polygons still meet at the same point.
++    let sumX = 0
++    let sumZ = 0
++    let spanX = 0
++    let spanZ = 0
++    let weight = contourSteps + 1
++    let left = first.next
++    let right = second.next
++    let fromLeft = current
++    let fromRight = current
++    const continuable = next => next.links.length === 2 && next.links.every(link => link.band === first.band) && !pinned.has(next.id)
++    for (let distance = 1; distance <= contourSteps; distance += 1) {
++      const [lx, lz] = grid(left.id)
++      const [rx, rz] = grid(right.id)
++      const factor = contourSteps + 1 - distance
++      sumX += factor * (lx + rx - 2 * x)
++      sumZ += factor * (lz + rz - 2 * z)
++      weight += 2 * factor
++      spanX = rx - lx
++      spanZ = rz - lz
++      if (!continuable(left) || !continuable(right)) break
++      const nextLeft = left.links.find(link => link.next !== fromLeft).next
++      const nextRight = right.links.find(link => link.next !== fromRight).next
++      fromLeft = left
++      fromRight = right
++      left = nextLeft
++      right = nextRight
++    }
++    const length = Math.hypot(spanX, spanZ) || 1
++    const seed = 2 * Math.PI * terrainRandom(first.band)
++    const noise = TERRAIN.edgeJitter * Math.sin((wx + Math.SQRT2 * wz) / TERRAIN.contourRadius + seed)
++      * Math.cos((Math.SQRT2 * wx - wz) / TERRAIN.contourRadius - seed)
++    // Orient the normal consistently even where the link insertion order changes.
++    const orientation = second.forward ? 1 : -1
++    const fade = Math.min(1, length / contourSteps)
++    current.point = [offset(wx, sumX / weight * TERRAIN.meshStep - noise * fade * orientation * spanZ / length),
++      offset(wz, sumZ / weight * TERRAIN.meshStep + noise * fade * orientation * spanX / length)]
++  }
++
++  return (x, z, edge) => {
++    const [ax, az] = corners[edge]
++    const [bx, bz] = corners[(edge + 1) % 4]
++    const horizontal = az === bz
++    const reverse = edge >= 2
++    const start = (z + Math.min(az, bz)) * stride + x + Math.min(ax, bx)
++    const chain = edges.get(start * 2 + Number(horizontal))
++    if (chain) {
++      const points = chain.map(part => part.point)
++      return reverse ? points.reverse() : points
++    }
++    const corner = (dx, dz) => {
++      const id = divisions * ((z + dz) * columns + x + dx)
++      return nodes.get(id)?.point ?? world((x + dx) * divisions, (z + dz) * divisions)
++    }
++    const a = corner(ax, az)
++    const b = corner(bx, bz)
++    return [a, b]
++  }
++}
++
+ export function terrainRandom(index) {
+   const value = Math.sin(index * 37.151 + 1.34) * 43758.5453
+   return value - Math.floor(value)
+@@ -30,67 +147,62 @@
+     }
+   })
+   const levels = cells.map(cell => cell.level)
+-  const cornerOffsets = []
+-  for (let z = 0; z <= depth; z += 1) {
+-    for (let x = 0; x <= width; x += 1) {
+-      const tiles = quadrants.map(([dx, dz]) => inBounds(x + dx, z + dz) ? indexOf(x + dx, z + dz) : -1)
+-      const nearby = tiles.map(index => levels[index] ?? 0)
+-      // Offset toward the isolated quadrant at a convex or concave corner.
+-      const lone = nearby.findIndex(level => nearby.filter(value => value === level).length === 1)
+-      const threeEqual = lone >= 0 && nearby.every((level, i) => i === lone || level === nearby[(lone + 1) % 4])
+-      if (threeEqual && !tiles.some(index => ramps[index])) {
+-        const [dx, dz] = quadrants[lone]
+-        cornerOffsets.push([(2 * dx + 1) * cornerOffset, (2 * dz + 1) * cornerOffset])
+-      } else {
+-        cornerOffsets.push([0, 0])
++  const frontsByTile = []
++  const reach = TERRAIN.slopeLength / size
++  const maxRise = Math.max(...heights.slice(2).map((height, index) => height - heights[index + 1]))
++  const influence = reach + maxRise / (TERRAIN.maxSlopeGrade * size)
++  visitRaisedSlopeTiles(cells, (index, front) => {
++    if (cells[index].slopeEdges === undefined) return
++    const nearby = frontsByTile[index] ??= []
++    nearby.push(front)
++    ramps[index] = { raised: true }
++  }, influence)
++  const boundary = contourBoundaries(levels, ramps)
++
++  function tileHeight(index, x, z) {
++    const ramp = ramps[index]
++    if (!ramp) return heightOf(levels[index])
++    if (ramp.raised) {
++      const column = (x - mapX) / size - 0.5
++      const row = (z - mapZ) / size - 0.5
++      let closest = reach
++      for (const front of frontsByTile[index]) {
++        closest = Math.min(closest, distanceToSlopeEdge(front, column, row))
+       }
++      const level = levels[index]
++      const rise = heights[level] - heights[level - 1]
++      const grade = TERRAIN.maxSlopeGrade * size
++      let lift = rise * smooth(closest / reach)
++      // Propagate the full-depth profile inward from the end of the stroke,
++      // while tapering it to zero at nearby shoulders with a bounded grade.
++      for (const front of frontsByTile[index]) {
++        if (!front.tip) continue
++        for (let step = 1; step <= reach * divisions; step += 1) {
++          const fraction = step / divisions
++          const px = front.x - front.dx * fraction
++          const pz = front.z - front.dz * fraction
++          const distance = Math.hypot(column - px, row - pz)
++          lift = Math.max(lift, rise * smooth(fraction / reach) - distance * grade)
++        }
++      }
++      return heights[level - 1] + Math.min(lift, closest * grade, rise)
+     }
+-  }
+ 
+-  const edges = []
+-  function boundary(x, z, edge, index) {
+-    const [ax, az] = corners[edge]
+-    const [bx, bz] = corners[(edge + 1) % 4]
+-    const reverse = edge >= 2
+-    const start = reverse ? (z + bz) * stride + x + bx : (z + az) * stride + x + ax
+-    const horizontal = az === bz
+-    const end = start + (horizontal ? 1 : stride)
+-    const key = start * 2 + Number(horizontal)
+-    let points = edges[key]
+-    if (!points) {
++    const along = (x - ramp.x) * ramp.dx + (z - ramp.z) * ramp.dz
++    const fraction = 0.5 + along / TERRAIN.slopeLength
++    let y = mix(ramp.low, ramp.high, smooth(fraction))
++    const across = (x - ramp.x) * ramp.dz - (z - ramp.z) * ramp.dx
++    if (across) {
++      const edge = adjacent.findIndex(([dx, dz]) => dx === Math.sign(across) * ramp.dz && dz === -Math.sign(across) * ramp.dx)
+       const other = cellAcross(index, edge)
+-      const cliff = levels[index] !== (levels[other] ?? 0)
+-      const ramp = ramps[index] || ramps[other]
+-      const count = cliff || ramp ? divisions : 1
+-      const [sx, sz] = cornerOffsets[start]
+-      const [ex, ez] = cornerOffsets[end]
+-      const px = mapX + (start % stride) * size
+-      const pz = mapZ + Math.floor(start / stride) * size
+-      const jitter = (terrainRandom(key) - 0.5) * 2 * TERRAIN.edgeJitter
+-      points = []
+-      for (let i = 0; i <= count; i += 1) {
+-        const t = i / count
+-        const fadeStart = (1 - t) ** cornerFalloff
+-        const fadeEnd = t ** cornerFalloff
+-        const noise = cliff && !ramp ? jitter * Math.sin(Math.PI * t) ** 2 : 0
+-        points.push([
+-          px + (horizontal ? t * size : noise) + sx * fadeStart + ex * fadeEnd,
+-          pz + (horizontal ? noise : t * size) + sz * fadeStart + ez * fadeEnd,
+-        ])
++      if (!ramps[other] && levels[other] === levels[index]) {
++        // Keep the adjoining flat plot at its stored elevation and feather up to it.
++        y = mix(y, heights[levels[index]], smooth(Math.abs(across) / (size / 2)) * smooth(Math.abs(along) / TERRAIN.meshStep))
+       }
+-      edges[key] = points
+     }
+-    return reverse ? points.slice().reverse() : points
++    return y
+   }
+ 
+-  function tileHeight(index, x, z) {
+-    const ramp = ramps[index]
+-    if (!ramp) return heightOf(levels[index])
+-    const fraction = 0.5 + ((x - ramp.x) * ramp.dx + (z - ramp.z) * ramp.dz) / TERRAIN.slopeLength
+-    const t = Math.max(0, Math.min(1, fraction))
+-    return mix(ramp.low, ramp.high, t * t * (3 - 2 * t))
+-  }
+-
+   const points = []
+   const indices = []
+   const owners = []
+@@ -98,6 +210,8 @@
+   const tiles = []
+   let tile
+   const rims = []
++  const rampVertices = []
++  const breaks = []
+   const topFaces = []
+   function vertex(x, z, y, shade) {
+     const id = points.length / 3
+@@ -117,11 +231,12 @@
+     const [x, z] = coord(index)
+     const wx = mapX + x * size
+     const wz = mapZ + z * size
+-    const boundaryPoints = adjacent.map((_, edge) => boundary(x, z, edge, index))
++    const boundaryPoints = adjacent.map((_, edge) => boundary(x, z, edge))
+     const first = indices.length
+     const rim = boundaryPoints.flatMap(edge => edge.slice(0, -1))
+     if (ramps[index]) {
+       const start = points.length / 3
++      rampVertices[index] = start
+       for (let j = 0; j <= divisions; j += 1) {
+         for (let i = 0; i <= divisions; i += 1) {
+           const px = wx + i * TERRAIN.meshStep
+@@ -135,9 +250,9 @@
+         }
+       }
+     } else {
+-      if (rim.some(([px, pz], i) => px !== wx + corners[i % 4][0] * size || pz !== wz + corners[i % 4][1] * size)) rims[index] = rim
++      if (rim.length !== 4 || rim.some(([px, pz], i) => px !== wx + corners[i][0] * size || pz !== wz + corners[i][1] * size)) rims[index] = rim
+       const top = rim.map(([px, pz]) => vertex(px, pz, heights[levels[index]], 0))
+-      if (top.length === 4) {
++      if (!rims[index]) {
+         triangle(top[0], top[3], top[2], index)
+         triangle(top[0], top[2], top[1], index)
+       } else {
+@@ -149,6 +264,14 @@
+     topFaces[index] = [first, indices.length]
+     boundaryPoints.forEach((edgePoints, edge) => {
+       const other = cellAcross(index, edge)
++      if (edgePoints.length > 2) {
++        if (levels[index] > (levels[other] ?? 0)) {
++          for (let i = 1; i < edgePoints.length; i += 1) breaks.push({ level: levels[index], from: edgePoints[i - 1], to: edgePoints[i] })
++        }
++      } else if (ramps[index] || ramps[other]) {
++        const [a, b] = edgePoints
++        edgePoints = Array.from({ length: divisions + 1 }, (_, i) => [mix(a[0], b[0], i / divisions), mix(a[1], b[1], i / divisions)])
++      }
+       if (!ramps[index] && !ramps[other] && levels[index] <= (levels[other] ?? 0)) return
+       const bottom = (px, pz) => other < 0 ? TERRAIN.seabed : tileHeight(other, px, pz)
+       for (let i = 1; i < edgePoints.length; i += 1) {
+@@ -195,13 +318,19 @@
+   }
+ 
+   function rampHeight(index, x, z) {
+-    const ramp = ramps[index]
+-    const step = TERRAIN.meshStep
+-    const along = ramp.dx ? x : z
+-    const low = Math.floor(along / step) * step
+-    // Match the piecewise-linear triangles of the rendered mesh.
+-    return ramp.dx ? mix(tileHeight(index, low, z), tileHeight(index, low + step, z), (along - low) / step)
+-      : mix(tileHeight(index, x, low), tileHeight(index, x, low + step), (along - low) / step)
++    const start = rampVertices[index]
++    const px = clamp((x - mapX) / TERRAIN.meshStep - index % width * divisions, 0, divisions)
++    const pz = clamp((z - mapZ) / TERRAIN.meshStep - Math.floor(index / width) * divisions, 0, divisions)
++    const col = Math.min(divisions - 1, Math.floor(px))
++    const row = Math.min(divisions - 1, Math.floor(pz))
++    const dx = px - col
++    const dz = pz - row
++    const a = start + row * (divisions + 1) + col
++    const b = a + divisions + 1
++    const y = vertex => points[vertex * 3 + 1]
++    // Same diagonal and interpolation as the two rendered triangles.
++    return dx <= dz ? y(a) * (1 - dz) + y(b) * (dz - dx) + y(b + 1) * dx
++      : y(a) * (1 - dx) + y(a + 1) * (dx - dz) + y(b + 1) * dz
+   }
+ 
+   function surfaceAt(x, z) {
+@@ -210,7 +339,7 @@
+     const home = indexOf(column, row)
+     const candidates = [inBounds(column, row) ? home : -1]
+     // Only points near a grid edge can cross into a warped neighbour.
+-    const margin = cornerOffset + TERRAIN.edgeJitter
++    const margin = contourMargin
+     const localX = x - mapX - column * size
+     const localZ = z - mapZ - row * size
+     const dx = localX < margin ? -1 : localX > size - margin ? 1 : 0
+@@ -226,5 +355,5 @@
+     return result
+   }
+ 
+-  return { points, indices, owners, sides, tiles, topFaces, surfaceAt, ramps, rampHeight, heightAt: (x, z) => Math.max(WATER_LEVEL, surfaceAt(x, z)) }
++  return { points, indices, owners, sides, tiles, topFaces, breaks, surfaceAt, ramps, rampHeight, heightAt: (x, z) => Math.max(WATER_LEVEL, surfaceAt(x, z)) }
+ }
+diff -ruN a/src/world.js b/src/world.js
+--- a/src/world.js	2026-11-30 10:54:14
++++ b/src/world.js	2026-11-30 10:57:48
+@@ -7,7 +7,7 @@
+ import { loadModelFile } from './model-loader.js'
+ import {
+   adjacent, area, blocksSlope, coord, depth, heights, inBounds, indexOf, isTerrainTool, modelPlacement,
+-  needsStairs, position, size, strokeLine, terrainBrush, width,
++  needsStairs, position, size, strokeLine, terrainBrush, terrainChanged, width,
+ } from './rules.mjs'
+ import { createTerrain, terrainRandom as stableRandom } from './terrain.mjs'
+ import {
+@@ -1072,10 +1072,7 @@
+ 
+   return {
+     setCells(next) {
+-      const changed = !surface || next.some((cell, index) => {
+-        const old = cells[index]
+-        return cell.level !== old.level || cell.slope !== old.slope || cell.slopeEdge !== old.slopeEdge
+-      })
++      const changed = !surface || next.some((cell, index) => terrainChanged(cells[index], cell))
+       cells = next
+       if (changed) {
+         surface = createTerrain(cells)
+diff -ruN a/test/terrain.test.mjs b/test/terrain.test.mjs
+--- a/test/terrain.test.mjs	2026-11-30 10:54:14
++++ b/test/terrain.test.mjs	2026-11-30 11:03:32
+@@ -1,10 +1,10 @@
+ import assert from 'node:assert/strict'
+ import test from 'node:test'
+ import {
+-  cellAcross, depth, indexOf, needsStairs, newIsland, paint, position, restore, slopeAcross, terrainBrush,
++  depth, indexOf, needsStairs, newIsland, paint, position, restore, slopeAcross, strokeLine, terrainBrush,
+   terrainTouchesStructure, width,
+ } from '../src/rules.mjs'
+-import { LEVEL_HEIGHTS, TERRAIN } from '../src/scale.mjs'
++import { CELL, LEVEL_HEIGHTS, TERRAIN } from '../src/scale.mjs'
+ import { createTerrain } from '../src/terrain.mjs'
+ 
+ const flat = level => Array.from({ length: width * depth }, () => ({ level }))
+@@ -26,38 +26,71 @@
+   assert.deepEqual(createTerrain(cells).points, terrain.points)
+ })
+ 
+-test('a Shift raise creates continuous eight-metre ramps inside the brush', () => {
++test('the shore and the upper terrace each have at least 60% diagonal fine-mesh segments', () => {
++  const { breaks } = createTerrain(newIsland())
++  for (const level of [1, 2]) {
++    const edges = breaks.filter(edge => edge.level === level)
++    const minOffset = TERRAIN.meshStep * 0.15
++    const diagonal = edges.filter(({ from, to }) => Math.abs(from[0] - to[0]) >= minOffset && Math.abs(from[1] - to[1]) >= minOffset)
++    assert.ok(edges.length && diagonal.length / edges.length >= 0.6, `level ${level}: ${diagonal.length}/${edges.length}`)
++  }
++})
++
++test('a Shift raise creates continuous eight-metre ramps and open shoulders inside the brush', () => {
+   const original = flat(1)
+-  const { selection, next } = raiseRamp(original)
+-  const selected = new Set(selection)
++  const selection = terrainBrush([point, point + 4], TERRAIN.defaultBrushRadius)
++  const next = paint(original, 'raise', selection, { slope: true })
+   const terrain = createTerrain(next)
+-  const lower = next.flatMap((cell, index) => cell.slope && cell.level === 1 ? [index] : [])
+-  assert.ok(lower.length > 0)
+-  for (const index of lower) {
+-    const upper = cellAcross(index, next[index].slopeEdge)
+-    assert.equal(slopeAcross(next, index), upper)
+-    assert.equal(next[upper].slope, true)
+-    assert.equal(next[upper].level, 2)
+-    const { x, z, dx, dz } = terrain.ramps[index]
++  const [x, z] = position(36, 32)
++  const reach = TERRAIN.defaultBrushRadius + CELL / 2
++  for (const [xStart, direction] of [[x - reach, 1], [x + 4 * CELL + reach, -1]]) {
+     let previous = LEVEL_HEIGHTS[1]
+-    for (let offset = -TERRAIN.slopeLength / 2; offset <= TERRAIN.slopeLength / 2; offset += TERRAIN.meshStep) {
+-      const y = terrain.heightAt(x + offset * dx, z + offset * dz)
+-      assert.ok(y >= previous && y - previous <= 0.8, `${previous} → ${y}`)
++    for (let offset = 0; offset <= TERRAIN.slopeLength; offset += TERRAIN.meshStep) {
++      const y = terrain.heightAt(xStart + direction * offset, z)
++      assert.ok(y >= previous - Number.EPSILON && y - previous <= 0.8, `${previous} → ${y}`)
+       previous = y
+     }
+     assert.equal(previous, LEVEL_HEIGHTS[2])
+   }
++  const [middleX] = position(38, 32)
++  for (const direction of [-1, 1]) {
++    let previous = LEVEL_HEIGHTS[1]
++    for (let offset = 0; offset <= TERRAIN.slopeLength; offset += TERRAIN.meshStep) {
++      const y = terrain.heightAt(middleX, z + direction * (reach - offset))
++      assert.ok(y >= previous - Number.EPSILON && y - previous <= 0.8, `${previous} → ${y}`)
++      previous = y
++    }
++    assert.equal(previous, LEVEL_HEIGHTS[2])
++  }
++  assert.ok(next.filter(cell => cell.level === 2 && cell.slope).length > 4)
++  const selected = new Set(selection)
++  const cliffOwners = terrain.owners.filter((_, i) => terrain.sides[terrain.indices[3 * i]] === 1)
++  assert.ok(cliffOwners.every(index => !selected.has(index)))
+   next.forEach((cell, index) => {
+     if (!selected.has(index)) assert.equal(cell, original[index])
+   })
++  assert.deepEqual(restore(JSON.stringify({ cells: next, hour: 12 })).cells, next)
+ })
+ 
+-test('Shift rounds an existing ledge without raising either terrace again', () => {
++test('a Shift raise beside an existing cliff raises the same cells and levels as a normal raise', () => {
+   const cells = flat(1).map((cell, index) => index % width > point % width ? { level: 2 } : cell)
+-  const next = paint(cells, 'raise', terrainBrush([point], TERRAIN.defaultBrushRadius), { slope: true })
++  const selection = terrainBrush([point, point + 1], TERRAIN.defaultBrushRadius)
++  const next = paint(cells, 'raise', selection, { slope: true })
++  const plain = paint(cells, 'raise', selection)
++  assert.deepEqual(next.map(cell => cell.level), plain.map(cell => cell.level))
++  assert.ok(next.some(cell => cell.slope))
++  assert.ok(next.some((cell, index) => cell.level === 3 && cell.level > cells[index].level))
++})
++
++test('a Shift lower dragged along an existing cliff connects both levels without lowering either side', () => {
++  const cells = flat(1).map((cell, index) => index % width > point % width ? { level: 2 } : cell)
++  const selection = terrainBrush([point - 2 * width, point + 2 * width], TERRAIN.defaultBrushRadius)
++  const next = paint(cells, 'lower', selection, { slope: true })
+   assert.deepEqual(next.map(cell => cell.level), cells.map(cell => cell.level))
+-  const partner = slopeAcross(next, point)
+-  assert.equal(partner, point + 1)
++  for (let offset = -2; offset <= 2; offset += 1) {
++    const index = point + offset * width
++    assert.equal(slopeAcross(next, index), index + 1)
++  }
+   assert.equal(paint(next, 'raise', [point]), next)
+ })
+ 
+@@ -105,20 +138,29 @@
+   ])
+ })
+ 
+-test('construction cannot occupy a ramp, and its low to high path requires no stairs', () => {
++test('construction cannot occupy a ramp and a road through either end never gets stairs', () => {
+   const { next } = raiseRamp()
+-  const lower = next.findIndex(cell => cell.slope && cell.level === 1)
+-  const upper = slopeAcross(next, lower)
+-  for (const tool of ['house', 'wall', 'tower']) {
+-    assert.equal(paint(next, tool, [lower, upper], { height: 1, roof: 'jade' }), next)
++  // The perpendicular road reproduces the approach in the PO save.
++  for (const line of [
++    strokeLine(indexOf(30, 32), indexOf(44, 32)),
++    strokeLine(indexOf(37, 26), indexOf(37, 38)),
++  ]) {
++    const slopes = line.filter(index => next[index].slope)
++    assert.ok(slopes.length >= 4)
++    for (const tool of ['house', 'wall', 'tower']) {
++      assert.equal(paint(next, tool, slopes, { height: 1, roof: 'jade' }), next)
++    }
++    const road = paint(next, 'path', line, { path: 'stone' })
++    for (let i = 1; i < line.length; i += 1) {
++      const a = line[i - 1]
++      const b = line[i]
++      assert.equal(road[b].kind, 'path')
++      assert.equal(needsStairs(road, a, b), false)
++      assert.equal(needsStairs(road, b, a), false)
++    }
++    const flatRoad = road.map(({ slope, slopeEdges, ...cell }) => cell)
++    assert.ok(line.some((index, i) => i && (needsStairs(flatRoad, index, line[i - 1]) || needsStairs(flatRoad, line[i - 1], index))))
++    const erased = paint(road, 'erase', slopes)
++    slopes.forEach(index => assert.deepEqual(erased[index], next[index]))
+   }
+-  const road = paint(next, 'path', [lower, upper], { path: 'stone' })
+-  assert.equal(road[lower].kind, 'path')
+-  assert.equal(road[upper].kind, 'path')
+-  assert.equal(slopeAcross(road, lower), upper)
+-  assert.equal(needsStairs(road, lower, upper), false)
+-  const noRamp = road.map(({ slope, slopeEdge, ...cell }) => cell)
+-  assert.equal(needsStairs(noRamp, lower, upper), true)
+-  const erased = paint(road, 'erase', [lower, upper])
+-  assert.equal(slopeAcross(erased, lower), upper)
+ })
+--- a/README.md	2026-11-30 10:54:14
++++ b/README.md	2026-11-30 10:57:48
+@@ -4,7 +4,7 @@
+ 
+ - Chọn **Nhà** rồi bấm một ô hoặc kéo thành hình chữ nhật. Các ô nhà cùng cao độ, màu mái và số tầng sẽ dùng chung một mái nếu tạo thành một khối chữ nhật.
+ - Chọn **Kho mô hình** hoặc nhấn **0** rồi tìm theo tên hoặc nhóm. Chọn mẫu, dùng **R** để xoay rồi bấm để đặt. Cây, đá và núi có thể chỉnh cỡ ±20% nếu mẫu hỗ trợ. Các ô dưới chân mẫu phải đúng loại nền và đủ chỗ trống. Thuyền đặt trên nước. Mô hình có thể đặt cùng đường trên đất. Dùng **Tẩy** ở bất kỳ ô nào dưới chân để xóa cả mẫu.
+-- Chọn **Nâng đất**, **Hạ đất**, **Tường** hoặc **Đường** rồi kéo trên bản đồ. Nâng hoặc hạ đất dùng cọ 4, 8 hoặc 16 m. Giữ Shift để tạo dốc dài 8 m giữa hai tầng đất. Khi cọ phủ mép tầng có sẵn, dốc dùng hai cao độ tại mép đó. Phủ cọ lên cả hai ô để sửa dốc đã có. Đường bám theo dốc và sinh cầu thang ở vách giữa các tầng. Để sinh cầu vòm, kéo một nét thẳng qua nước, bắt đầu và kết thúc trên đất.
++- Chọn **Nâng đất**, **Hạ đất**, **Tường** hoặc **Đường** rồi kéo trên bản đồ. Nâng hoặc hạ đất dùng cọ 4, 8 hoặc 16 m. Giữ Shift với **Nâng đất** để nâng đất và vuốt dốc dài 8 m ở mép mới. Với **Hạ đất**, giữ Shift và kéo dọc vách có sẵn để nối hai tầng bằng dốc. Đường bám theo dốc và sinh cầu thang ở vách giữa các tầng. Để sinh cầu vòm, kéo một nét thẳng qua nước, bắt đầu và kết thúc trên đất.
+ - Chuột phải kéo để xoay. Chuột giữa kéo để dời góc nhìn. Với các bút khác Nâng đất và Hạ đất, cũng có thể dùng Shift + kéo. Cuộn để thu phóng. Phím **V** bật chế độ camera và **P** bật chế độ ảnh.
+ - Ctrl/⌘ + Z hoàn tác. Ctrl/⌘ + Shift + Z làm lại. Thanh **Ánh sáng** đổi giờ, và công cụ chụp ảnh lưu ảnh PNG.
+ 

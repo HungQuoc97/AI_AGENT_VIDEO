@@ -1,0 +1,323 @@
+diff -ruN a/src/scale.mjs b/src/scale.mjs
+--- a/src/scale.mjs	2026-11-30 10:07:06
++++ b/src/scale.mjs	2026-11-30 10:20:14
+@@ -26,6 +26,7 @@
+ export const BUILDING = {
+   singleStory: { bayWidth: CELL, depth: [6, 8], porchHeight: 3, ridgeHeight: 5.5 },
+   twoStory: { floorHeight: 3.2, ridgeHeight: 8.5 },
++  threeStory: { ridgeHeight: 11.5 },
+   timberTower: { floorHeight: 3.5, maxFloors: 5 },
+   singleDoor: { width: 1, height: 2.1 },
+   doubleDoor: { width: 1.8, height: 2.4 },
+@@ -41,6 +42,19 @@
+   stairs: { riser: 0.16, tread: 0.30, railingHeight: 1.05 },
+ }
+ 
++const RIDGE_HEIGHTS = [BUILDING.singleStory.ridgeHeight, BUILDING.twoStory.ridgeHeight, BUILDING.threeStory.ridgeHeight]
++
++// TẠM VC-003 — Kích thước hiển thị của nhà kéo lưới và tháp dựng sẵn.
++export function houseDimensions(columns, rows, floors = 1) {
++  return { width: columns * CELL, depth: rows * CELL, height: RIDGE_HEIGHTS[floors - 1] }
++}
++
++// TẠM VC-003 — Thân tường và tháp góc vẫn nằm trong ô hiện có.
++export const TEMP_WALL = {
++  height: FORTIFICATION.brickWall.height, thickness: CELL,
++  merlonDepth: 0.2, towerRise: FORTIFICATION.cornerTower.heightAboveWall[0],
++}
++
+ export const ROAD = { footpathWidth: 2, width: CELL, mainWidth: 6, paverSize: [0.3, 0.6], curbWidth: 0.2, rise: 0.08 }
+ export const STONE_BRIDGE = { deckWidth: 5, span: [6, 10], riseAboveWater: [3, 4] }
+ export const DECOR_HEIGHTS = { lantern: 0.6, jar: 0.8, vase: 0.55, barrel: 0.65, planter: 0.45, flag: 1.5 }
+@@ -53,12 +67,12 @@
+ export const POLEARM_LENGTH = [2.4, 3.0]
+ 
+ export const CAMERA = {
+-  near: 0.1, far: 2000, minDistance: 3, maxDistance: 600, defaultDistance: 580,
++  near: 0.1, far: 2000, minDistance: 3, maxDistance: 600, defaultDistance: 265, defaultTargetOffset: 48,
+   fov: 46, azimuth: 0.48, pitch: 0.74, minPitch: 0.12, maxPitch: 1.45,
+   walkEyeHeight: 1.6, orbitRateX: 0.007, orbitRateY: 0.006, panRate: 1,
+   wheelIn: 0.90, wheelOut: 1.11,
+ }
+-export const FOG = { near: 250, far: 900 }
++export const FOG = { near: 250, far: 900, overviewClearance: 170 }
+ export const SHADOW = {
+   mapSize: 2048, minHalfExtent: 12, maxHalfExtent: 112, zoomFactor: 0.56,
+   lightDistance: 180, near: 0.5, far: 380, normalBias: 0.022,
+@@ -96,16 +110,15 @@
+ export const LEGACY_CELL = 1.7
+ export const LEGACY = {
+   house: {
+-    inset: 0.13, windowMaxY: 1.7, frame: [0.24, 0.29, 0.08],
++    modelEaveY: 2.8, inset: 0.13, windowMaxY: 1.7, frame: [0.24, 0.29, 0.08],
+     window: [0.15, 0.19, 0.04], windowOffset: 0.045, chimneyY: 0.14,
+     chimney: [0.17, 0.32, 0.16], jarWidth: 0.23,
+     vineSpread: 0.17, vineStart: 0.08, vineStep: 0.075, leaf: [0.085, 0.067, 0.045],
+   },
+   drum: {
+-    topRadius: 0.48, baseRadius: 0.54, height: 1.36, towerBase: 1.1, heightPerVariant: 0.48,
++    topRadius: 0.48, baseRadius: 0.54,
+     ledgeInset: 0.07, ledgeHeight: 0.15, crenelRadius: 0.43, crenelY: 0.065, crenel: [0.19, 0.2, 0.15],
+   },
+-  wall: { postWidth: 0.31, height: 0.76, depth: 0.29, capY: 0.77, capHeight: 0.13, crenelY: 0.81, crenelWidth: 0.3, crenelDepth: 0.15 },
+   flowers: { spread: 0.3, minHeight: 0.10, heightRange: 0.12, step: 0.05, stem: 0.035, blossom: [0.10, 0.05, 0.10] },
+   lantern: { post: [0.06, 0.46, 0.06], lightY: 0.48, light: [0.17, 0.18, 0.17], roofY: 0.625, roof: [0.21, 0.14] },
+   stairs: { start: 0.41, step: 0.145, tread: 0.16, width: 0.8 },
+diff -ruN a/src/world.js b/src/world.js
+--- a/src/world.js	2026-11-30 10:07:06
++++ b/src/world.js	2026-11-30 10:20:14
+@@ -5,8 +5,8 @@
+ import { loadModelFile } from './model-loader.js'
+ import { adjacent, area, coord, depth, heights, inBounds, indexOf, position, size, strokeLine, width } from './rules.mjs'
+ import {
+-  BACKGROUND_PEAKS, CAMERA, FOG, LEGACY, LEGACY_CELL, MAP_DEPTH, MAP_WIDTH,
+-  PEAK_BASE_HEIGHT, PROP_ANCHOR, SCATTER_LIMITS, SHADOW, TERRAIN, WAGON_MODEL, WATER, WATER_LEVEL,
++  BACKGROUND_PEAKS, BUILDING, CAMERA, FOG, FORTIFICATION, houseDimensions, LEGACY, LEGACY_CELL, MAP_DEPTH, MAP_WIDTH,
++  PEAK_BASE_HEIGHT, PROP_ANCHOR, SCATTER_LIMITS, SHADOW, TEMP_WALL, TERRAIN, WAGON_MODEL, WATER, WATER_LEVEL,
+ } from './scale.mjs'
+ import house from '../../polyfork-3kingdoms/rammed-earth-farmhouse-6432fc.glb'
+ import tower from '../../polyfork-3kingdoms/wall-watchtower-721547.glb'
+@@ -142,6 +142,38 @@
+   return { normalized, size: model.size }
+ }
+ 
++function fitHouseEave(model) {
++  // TẠM VC-003 — Chỉnh hiên mẫu cũ một lần cho từng màu mái, giữ nguyên chiều cao nóc của mẫu.
++  const normalized = model.normalized.clone()
++  const sourceEave = LEGACY.house.modelEaveY
++  const { porchHeight, ridgeHeight } = BUILDING.singleStory
++  const targetEave = model.size.y * porchHeight / ridgeHeight
++  const lowerScale = targetEave / sourceEave
++  const upperScale = (model.size.y - targetEave) / (model.size.y - sourceEave)
++  const normal = new THREE.Vector3()
++  normalized.traverse(object => {
++    if (!object.isMesh) return
++    const geometry = object.geometry.clone()
++    const positions = geometry.attributes.position
++    const normals = geometry.attributes.normal
++    for (let i = 0; i < positions.count; i += 1) {
++      const y = positions.getY(i)
++      const scaleY = y <= sourceEave ? lowerScale : upperScale
++      positions.setY(i, targetEave + (y - sourceEave) * scaleY)
++      if (normals) {
++        normal.fromBufferAttribute(normals, i)
++        normal.y /= scaleY
++        normal.normalize()
++        normals.setXYZ(i, normal.x, normal.y, normal.z)
++      }
++    }
++    geometry.computeBoundingBox()
++    geometry.computeBoundingSphere()
++    object.geometry = geometry
++  })
++  return { normalized, size: model.size }
++}
++
+ function mesh(parent, geometry, material, x, y, z) {
+   const object = new THREE.Mesh(geometry, material)
+   object.position.set(x, y, z)
+@@ -193,12 +225,12 @@
+       const j = (i + 1) % 4
+       const [ax, az] = corners[i]
+       const [bx, bz] = corners[j]
+-      const slope = (y - low) * 0.14
+       const mid = low + (y - low) * (0.48 + stableRandom(index + i) * 0.26)
+-      const footA = [ax + dx * slope, low, az + dz * slope]
+-      const footB = [bx + dx * slope, low, bz + dz * slope]
+-      const middleA = [ax + dx * slope * 0.38, mid, az + dz * slope * 0.38]
+-      const middleB = [bx + dx * slope * 0.38, mid - TERRAIN.cliffJitter, bz + dz * slope * 0.38]
++      // Chung góc với ô đất thấp và với các vách kề, kể cả ở mép nước.
++      const footA = [ax, low, az]
++      const footB = [bx, low, bz]
++      const middleA = [ax, mid, az]
++      const middleB = [bx, mid - TERRAIN.cliffJitter, bz]
+       const rock = cliffs[Math.floor(stableRandom(index + i * 39) * cliffs.length)]
+       face(top[i], top[j], middleB, middleA, tint, rock)
+       face(middleA, middleB, footB, footA, rock, 0x7d705a)
+@@ -283,16 +315,17 @@
+   parent.add(grass)
+ }
+ 
+-function structure(parent, models, name, spanX, spanZ, variant, roof, seed = 0) {
++function structure(parent, models, name, dimensions, roof, seed = 0) {
+   const houseSize = LEGACY.house
+-  const model = models[name + (roof ? '-' + roof : '')] ?? models[name]
++  const model = models[name + (roof ? '-' + roof : '')] ?? (name === 'house' ? models.houseBrush : models[name])
+   const shadowPad = name === 'house' ? houseSize.inset : 0
+-  const heightFactor = 0.88 + (variant ?? 1) * 0.31
+-  const object = modelAsset(model, spanX - shadowPad, spanZ - shadowPad, heightFactor * Math.min(1, LEGACY_CELL / spanX))
+-  if (name === 'house' && (spanX > LEGACY_CELL || spanZ > LEGACY_CELL)) {
+-    object.scale.x = (spanX - shadowPad) / model.size.x
+-    object.scale.z = (spanZ - shadowPad) / model.size.z
+-  }
++  const object = model.normalized.clone()
++  // TẠM VC-003 — Quy đổi mỗi trục về nhóm cũ, nhóm sẽ được nhân legacyScale khi đặt.
++  object.scale.set(
++    (dimensions.width / legacyScale - shadowPad) / model.size.x,
++    dimensions.height / legacyScale / model.size.y,
++    (dimensions.depth / legacyScale - shadowPad) / model.size.z,
++  )
+   parent.add(object)
+   if (name !== 'house') return
+   const bounds = new THREE.Box3().setFromObject(object)
+@@ -336,14 +369,16 @@
+     for (let row = z; row < endZ; row += 1) {
+       for (let col = x; col < endX; col += 1) seen.add(indexOf(col, row))
+     }
+-    blocks.push({ cell, index, spanX: (endX - x) * LEGACY_CELL, spanZ: (endZ - z) * LEGACY_CELL, mid: position((x + endX - 1) / 2, (z + endZ - 1) / 2) }) // TẠM VC-003
++    const dimensions = houseDimensions(endX - x, endZ - z, cell.variant)
++    blocks.push({ cell, index, dimensions, mid: position((x + endX - 1) / 2, (z + endZ - 1) / 2) })
+   })
+   return blocks
+ }
+ 
+ const drumGeometry = new THREE.CylinderGeometry(LEGACY.drum.topRadius, LEGACY.drum.baseRadius, 1, 12)
+-function roundTower(parent, height = LEGACY.drum.height) {
++function roundTower(parent, topHeight) {
+   const tower = LEGACY.drum
++  const height = topHeight / legacyScale - tower.crenelY - tower.crenel[1] / 2 // TẠM VC-003
+   const drum = mesh(parent, drumGeometry, wallMat, 0, height / 2, 0)
+   drum.scale.y = height
+   const ledge = mesh(parent, drumGeometry, capMat, 0, height - tower.ledgeInset, 0)
+@@ -357,24 +392,28 @@
+ }
+ 
+ function wall(parent, cells, x, z) {
+-  const section = LEGACY.wall
+-  const directions = adjacent.filter(([dx, dz]) => {
++  // TẠM VC-003 — Một thân tường rộng bằng ô, ghép kín tại cạnh chung.
++  const section = TEMP_WALL
++  const connected = ([dx, dz]) => {
+     const other = neighbor(cells, x + dx, z + dz)
+     return other?.kind === 'wall' || other?.kind === 'tower'
+-  })
++  }
++  const directions = adjacent.filter(connected)
++  block(parent, wallMat, 0, section.height / 2, 0, section.thickness, section.height, section.thickness)
+   if (directions.length > 2 || (directions.length === 2 && directions[0][0] + directions[1][0] !== 0)) {
+-    roundTower(parent)
+-  } else {
+-    block(parent, wallMat, 0, section.height / 2, 0, section.postWidth, section.height, section.postWidth)
+-    block(parent, capMat, 0, section.capY, 0, section.depth, section.capHeight, section.depth)
++    const tower = new THREE.Group()
++    roundTower(tower, section.towerRise)
++    addLegacyGroup(parent, tower, 0, section.height, 0)
+   }
+-  for (const [dx, dz] of directions.length ? directions : [[0, 1], [0, -1]]) {
+-    if (neighbor(cells, x + dx, z + dz)?.level !== cells[indexOf(x, z)].level && directions.length) continue
+-    const run = LEGACY_CELL * 0.5
+-    block(parent, wallMat, dx * run / 2, section.height / 2, dz * run / 2, dx ? run : section.depth, section.height, dz ? run : section.depth)
+-    for (const step of [0.45, 0.88]) {
+-      block(parent, capMat, dx * run * step, section.crenelY, dz * run * step,
+-        dx ? section.crenelDepth : section.crenelWidth, section.crenelDepth, dz ? section.crenelDepth : section.crenelWidth)
++  const { height, merlonWidth, gap } = FORTIFICATION.outerParapet
++  const rim = (section.thickness - section.merlonDepth) / 2
++  for (const direction of adjacent) {
++    if (connected(direction)) continue
++    const [dx, dz] = direction
++    for (const side of [-1, 1]) {
++      const along = side * (merlonWidth + gap) / 2
++      block(parent, capMat, dx * rim + dz * along, section.height + height / 2, dz * rim + dx * along,
++        dx ? section.merlonDepth : merlonWidth, height, dz ? section.merlonDepth : merlonWidth)
+     }
+   }
+ }
+@@ -507,9 +546,9 @@
+   shoreRocks(parent, cells)
+   scatterGrass(parent, cells, wind)
+   plantTrees(parent, models, cells)
+-  for (const { cell, index, spanX, spanZ, mid: [x, z] } of houseBlocks(cells)) {
++  for (const { cell, index, dimensions, mid: [x, z] } of houseBlocks(cells)) {
+     const group = new THREE.Group()
+-    structure(group, models, 'house', spanX, spanZ, cell.variant, cell.roof, index)
++    structure(group, models, 'house', dimensions, cell.roof, index)
+     addLegacyGroup(parent, group, x, heights[cell.level], z)
+   }
+   const bridged = new Set()
+@@ -519,10 +558,16 @@
+     const [wx, wz] = position(x, z)
+     const y = cell.level ? heights[cell.level] : WATER_LEVEL
+     const group = new THREE.Group()
+-    if (cell.kind === 'wall') wall(group, cells, x, z)
++    if (cell.kind === 'wall') {
++      wall(group, cells, x, z)
++      group.position.set(wx, y, wz)
++      parent.add(group)
++      return
++    }
+     if (cell.kind === 'tower') {
+-      if (cell.roof === 'stone') roundTower(group, LEGACY.drum.towerBase + (cell.variant ?? 1) * LEGACY.drum.heightPerVariant)
+-      else structure(group, models, 'tower', LEGACY_CELL, LEGACY_CELL, cell.variant, cell.roof)
++      const dimensions = houseDimensions(1, 1, cell.variant)
++      if (cell.roof === 'stone') roundTower(group, dimensions.height)
++      else structure(group, models, 'tower', dimensions, cell.roof)
+       addLantern(group, LEGACY.decor.towerLantern, LEGACY.decor.towerLantern)
+     }
+     if (cell.kind === 'path') path(group, cells, models, x, z, cell, bridged)
+@@ -629,6 +674,8 @@
+   for (const name of ['house', 'tower']) {
+     for (const roof of Object.keys(palette)) models[name + '-' + roof] = coloredHouse(models[name], roof)
+   }
++  models.houseBrush = fitHouseEave(models.house)
++  for (const roof of Object.keys(palette)) models['house-' + roof] = fitHouseEave(models['house-' + roof])
+   container.append(renderer.domElement)
+ 
+   const scene = new THREE.Scene()
+@@ -679,7 +726,12 @@
+   const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, CAMERA.near, CAMERA.far)
+   const cameraDefaults = { azimuth: CAMERA.azimuth, pitch: CAMERA.pitch, distance: CAMERA.defaultDistance }
+   const view = { ...cameraDefaults }
+-  const target = new THREE.Vector3(0, heights[1], 0)
++  const defaultTarget = new THREE.Vector3(
++    Math.sin(CAMERA.azimuth) * CAMERA.defaultTargetOffset,
++    heights[1],
++    Math.cos(CAMERA.azimuth) * CAMERA.defaultTargetOffset,
++  )
++  const target = defaultTarget.clone()
+   const raycaster = new THREE.Raycaster()
+   const pointer = new THREE.Vector2()
+   const hit = new THREE.Vector3()
+@@ -718,6 +770,8 @@
+     )
+     camera.lookAt(target)
+     camera.updateMatrixWorld(true)
++    // Giữ bờ xa ngoài vùng sương khi lấy toàn cảnh, giữ mốc gần khi zoom sát.
++    scene.fog.near = Math.max(FOG.near, Math.min(distance, CAMERA.defaultDistance) + FOG.overviewClearance)
+     updateShadow()
+   }
+ 
+@@ -982,7 +1036,7 @@
+     zoom,
+     resetView() {
+       Object.assign(view, cameraDefaults)
+-      target.set(0, heights[1], 0)
++      target.copy(defaultTarget)
+       updateTargetHeight()
+       setView()
+     },
+diff -ruN a/test/scale.test.mjs b/test/scale.test.mjs
+--- a/test/scale.test.mjs	2026-11-30 10:07:06
++++ b/test/scale.test.mjs	2026-11-30 10:20:14
+@@ -1,6 +1,6 @@
+ import assert from 'node:assert/strict'
+ import test from 'node:test'
+-import { CELL, GRID_D, GRID_W, LEVEL_HEIGHTS, WATER_LEVEL } from '../src/scale.mjs'
++import { CELL, GRID_D, GRID_W, houseDimensions, LEVEL_HEIGHTS, WATER_LEVEL } from '../src/scale.mjs'
+ import { depth, heights, indexOf, newIsland, position, restore, size, width } from '../src/rules.mjs'
+ 
+ test('the grid and terrain levels use metres', () => {
+@@ -34,6 +34,14 @@
+   const [x1, z1] = position(0, 0)
+   const [x2, z2] = position(79, 71)
+   assert.deepEqual([x2 - x1, z2 - z1], [79 * 4, 71 * 4])
++})
++
++test('house ridge height depends on floor count and stays fixed as the footprint grows', () => {
++  for (const [floors, height] of [[1, 5.5], [2, 8.5], [3, 11.5]]) {
++    assert.deepEqual(houseDimensions(1, 1, floors), { width: 4, depth: 4, height })
++    assert.deepEqual(houseDimensions(1, 3, floors), { width: 4, depth: 12, height })
++    assert.deepEqual(houseDimensions(3, 1, floors), { width: 12, depth: 4, height })
++  }
+ })
+ 
+ test('restore rejects saves with a different grid size', () => {

@@ -1,0 +1,51 @@
+VÉ VC-003 (lượt 2, giao lại). Nội dung sửa: 4 lỗi trong mục Review lượt 1 của ve/VC-003.md (nhà bẹt, tường nhỏ, khe nước chân vách, camera xa) và thêm test chiều cao nhà.
+
+# VC-003 · Tỉ lệ thật: scale.mjs, lưới 4 m, cao độ tầng, camera, sương, bóng
+
+## Mục tiêu
+Chuyển thế giới sang quy ước 1 đơn vị = 1 m (bước 1 trong YEU-CAU-v2 mục 7.1). Sau vé này, đảo có kích thước thật 320 × 288 m, camera và ánh sáng hoạt động đúng ở tỉ lệ mới, và game vẫn chơi được như cũ.
+
+## Đọc trước
+- `YEU-CAU-v2.md`: mục 2.1, 2.2, 2.6.
+- `src/rules.mjs`, `src/world.js`, `src/main.js`.
+
+## Việc cần làm
+1. Tạo `src/scale.mjs`, chứa mọi hằng số kích thước của bảng 2.2 (đơn vị mét, đặt tên rõ nghĩa và nhóm theo hạng mục), cùng các hằng số lưới:
+   - `CELL = 4`
+   - `GRID_W = 80`, `GRID_D = 72`
+   - `LEVEL_HEIGHTS = [0, 1.2, 4.2, 7.2]`
+   - `WATER_LEVEL`: chọn mức hợp lý dưới 0, ghi chú lý do
+   - các hằng số camera, sương, bóng ở mục 2.6
+2. `src/rules.mjs` lấy `width`, `depth`, `size`, `heights` từ `scale.mjs`. Viết lại `newIsland()` cho lưới 80 × 72:
+   - Đảo hình bầu dục có mép lượn tự nhiên, chiếm khoảng 70% bản đồ.
+   - Giữ một vịnh nhỏ phía nam và một vùng tầng 2 ở phía đông bắc, giống bố cục hiện tại.
+   - Rải khoảng 40 cây theo seed cố định.
+3. `src/world.js`, sửa camera, sương và bóng theo mục 2.6:
+   - Camera: zoom 3–600 m, near 0.1, far 2000. Góc nhìn mặc định thấy toàn đảo.
+   - Sương: bắt đầu ở 250 m, đặc hẳn ở 900 m. Đổi `FogExp2` sang `Fog` có near/far nếu cần.
+   - Bóng: shadow camera bám theo vùng đang nhìn (tâm là điểm camera nhìn tới, bề rộng tỉ lệ với khoảng cách zoom, có giới hạn trên và dưới) để bóng vẫn nét khi nhìn gần.
+   - Mặt nước, các đảo núi đá trang trí ở xa và tốc độ pan, xoay, zoom phải theo tỉ lệ mới.
+4. **Giữ cho game chạy được.** Các công trình tự sinh hiện có (nhà, tường, tháp, đường, cầu, cầu thang, cây, trang trí, cỏ, đá) đang tính theo ô 1.7. Trong vé này chỉ cần nhân tỉ lệ tạm cho khớp ô 4 m và cao độ mới; kích thước thật của từng thứ để các vé sau làm.
+   - Đánh dấu mọi chỗ nhân tạm bằng chú thích `// TẠM VC-003`.
+   - Cỏ và đá vụn instanced không được tăng tuyến tính theo số ô làm tụt fps. Giới hạn tổng số instance hoặc chỉ sinh trong bán kính 150 m quanh tâm nhìn (mục 2.6).
+5. Đổi `storageKey` trong `src/main.js` thành `'van-canh-v2'`, để bản lưu v1 của người chơi không bị ghi đè. Việc chuyển đổi bản lưu cũ để vé VC-016 làm.
+6. Tạo `test/scale.test.mjs`, chạy bằng `node --test co-thanh/test/`, kiểm tra:
+   - `CELL`, `GRID_W`, `GRID_D`, `LEVEL_HEIGHTS` đúng giá trị trên.
+   - `newIsland()` trả đúng 80 × 72 ô; tỉ lệ ô đất nằm trong khoảng 55–80%; có ô tầng 2; có ô nước bao quanh mép bản đồ.
+   - `position(0, 0)` và `position(79, 71)` cách nhau đúng (79 × 4, 71 × 4) m.
+   - `restore()` trả `null` với bản lưu có số ô khác 80 × 72, không ném lỗi.
+
+## Ngoài phạm vi
+- Không làm kích thước thật cho từng công trình, mô hình GLB, tường thành mới, vùng màu, công cụ mới.
+- Không sửa `build.mjs`. Không thêm thư viện. Không commit.
+
+## Định dạng trả về
+Ba mục: **Đã thay đổi** (theo từng file), **Cách kiểm tra**, **Chưa chắc / cần PO quyết**. Chạy `node --test co-thanh/test/` và `node co-thanh/build.mjs` nếu sandbox cho phép, rồi dán nguyên output. Nếu không chạy được thì ghi rõ "chưa chạy".
+
+## Tiêu chí nghiệm thu
+- [ ] `node --test co-thanh/test/` qua hết. `node co-thanh/build.mjs` build không lỗi.
+- [ ] Không còn số kích thước hay cao độ viết cứng trong `rules.mjs`. Các số tạm trong `world.js` đều có chú thích `// TẠM VC-003`.
+- [ ] Mở `dist/index.html`: đảo hiện đủ, không lỗi trong console, góc mặc định thấy toàn đảo.
+- [ ] Zoom sát đất (khoảng 3 m) vẫn thấy bóng rõ; zoom xa (khoảng 600 m) không bị cắt hình, có sương ở xa.
+- [ ] Các công cụ Nhà, Tường, Tháp, Đường, Nâng đất, Hạ đất, Cây, Trang trí, Tẩy vẫn hoạt động; hoàn tác và làm lại vẫn đúng.
+- [ ] Đạt ít nhất 50 fps khi nhìn toàn đảo (Claude đo).

@@ -1,0 +1,1382 @@
+diff -ruN a/src/index.html b/src/index.html
+--- a/src/index.html	2026-11-30 10:38:16
++++ b/src/index.html	2026-11-30 10:44:07
+@@ -60,13 +60,14 @@
+             <button type="button" id="open-library" class="library-button" aria-pressed="false">
+               <span id="library-icon" aria-hidden="true"></span> Kho mô hình
+             </button>
++            <div class="options" id="terrain-options" role="group" aria-label="Bán kính cọ" hidden></div>
+             <div class="options" id="path-options" hidden>
+               <button type="button" data-path="dirt">Đất</button><button type="button" data-path="stone">Đá</button>
+             </div>
+           </div>
+           <div class="brushes" id="brushes" role="group" aria-label="Bút vẽ"></div>
+         </section>
+-        <footer><span id="saved">Lưu trên trình duyệt</span><span class="camera-hint">Chuột phải để xoay · Shift + kéo để di chuyển</span></footer>
++        <footer><span id="saved">Lưu trên trình duyệt</span><span class="camera-hint">Chuột phải để xoay · Chuột giữa để di chuyển</span></footer>
+       </div>
+     </div>
+ 
+@@ -99,7 +100,7 @@
+         <p>Chọn một bút ở thanh dưới rồi bấm hoặc kéo trực tiếp trên đảo. Khi vẽ nhà, vùng kéo là diện tích của công trình.</p>
+         <p>Mở <strong>Kho mô hình</strong> để tìm công trình, xe, vũ khí và cảnh quan. Chọn mẫu, xoay bằng <kbd>R</kbd>, rồi bấm một ô phù hợp để đặt. Bấm <kbd>0</kbd> để mở kho.</p>
+         <p>Vẽ đường nối hai tầng để tạo cầu thang. Vẽ đường qua một dải nước để nối hai bờ bằng cầu. Kéo tường thành một góc để thêm tháp ở chỗ gấp.</p>
+-        <p>Giữ chuột phải để xoay, giữ <kbd>Shift</kbd> và kéo để di chuyển. Cuộn để thu phóng. Trên màn hình cảm ứng, bật chế độ camera rồi kéo để xoay.</p>
++        <p>Giữ chuột phải để xoay, kéo chuột giữa để di chuyển. Giữ <kbd>Shift</kbd> khi nâng hoặc hạ đất để tạo dốc. Cuộn để thu phóng. Trên màn hình cảm ứng, bật chế độ camera rồi kéo để xoay.</p>
+         <p><kbd>1</kbd>–<kbd>9</kbd> đổi bút, <kbd>V</kbd> đổi chế độ camera, <kbd>P</kbd> mở chế độ ảnh. Bản đồ hỗ trợ các phím mũi tên và <kbd>Enter</kbd>.</p>
+         <p class="credit">Mô hình từ các kho Polyfork, Sortie, Thành Trì và Bạch Đằng trong workspace.</p>
+         <button type="submit">Về đảo</button>
+diff -ruN a/src/main.js b/src/main.js
+--- a/src/main.js	2026-11-30 10:38:16
++++ b/src/main.js	2026-11-30 10:44:07
+@@ -1,4 +1,5 @@
+-import { modelPlacement, newIsland, paint, restore, tools } from './rules.mjs'
++import { isTerrainTool, modelPlacement, newIsland, paint, restore, terrainBrush, terrainTouchesStructure, tools } from './rules.mjs'
++import { TERRAIN } from './scale.mjs'
+ import { createWorld } from './world.js'
+ import { catalog, catalogById, categories, defaultPlacement, modelScales } from './catalog.mjs'
+ 
+@@ -52,7 +53,20 @@
+ const badModels = new Set()
+ const undo = []
+ const redo = []
+-const options = { height: 1, roof: 'jade', path: 'dirt' }
++const options = { height: 1, roof: 'jade', path: 'dirt', radius: TERRAIN.defaultBrushRadius }
++let terrainWarning = false
++const radiusButtons = TERRAIN.brushRadii.map(radius => {
++  const button = document.createElement('button')
++  button.type = 'button'
++  button.textContent = radius + ' m'
++  button.addEventListener('click', () => {
++    options.radius = radius
++    terrainWarning = false
++    refresh()
++  })
++  byId('terrain-options').append(button)
++  return [radius, button]
++})
+ const buttons = new Map()
+ const help = byId('help-dialog')
+ const reset = byId('reset-dialog')
+@@ -89,7 +103,8 @@
+     : badModels.has(item.id) ? 'Mở kho và chọn lại để thử tải.' : 'Đang tải mô hình…'
+     : tools[tool]?.hint
+   byId('tool-title').textContent = orbit ? 'Camera' : item?.label ?? tools[tool].label
+-  byId('tool-hint').textContent = orbit ? 'Kéo để xoay. Giữ Shift và kéo để di chuyển.' : hint
++  byId('tool-hint').textContent = orbit ? 'Kéo để xoay. Giữ Shift và kéo để di chuyển.'
++    : terrainWarning && isTerrainTool(tool) ? 'Đã đổi nền dưới công trình hoặc mô hình.' : hint
+   byId('model-options').hidden = orbit || !item
+   scaleLabel.hidden = scalePicker.hidden = !item?.vary
+   byId('open-library').setAttribute('aria-pressed', String(Boolean(item) && !orbit))
+@@ -101,6 +116,8 @@
+   byId('height-options').hidden = !structured
+   byId('roof-options').hidden = !structured
+   byId('path-options').hidden = orbit || tool !== 'path'
++  byId('terrain-options').hidden = orbit || !isTerrainTool(tool)
++  for (const [radius, button] of radiusButtons) button.setAttribute('aria-pressed', String(radius === options.radius))
+   byId('levels').textContent = `${options.height} tầng`
+   byId('height-down').disabled = options.height === 1
+   byId('height-up').disabled = options.height === 3
+@@ -131,6 +148,7 @@
+ function travel(from, to, message) {
+   if (!from.length || !world) return
+   to.push(cells)
++  terrainWarning = false
+   applyCells(from.pop())
+   notify(message)
+ }
+@@ -138,12 +156,13 @@
+ function select(id, focus = true) {
+   if (!world) return
+   tool = id
++  terrainWarning = false
+   orbit = false
+   refresh()
+   if (focus) byId('map').focus({ preventScroll: true })
+ }
+ 
+-function onStroke(indices) {
++function onStroke(indices, slope) {
+   if (tool === 'model') {
+     const index = indices.at(-1)
+     if (index === undefined || !readyModels.has(prop.id)) return
+@@ -151,6 +170,7 @@
+     const { issue } = modelPlacement(cells, index, prop)
+     if (issue) {
+       if (issue === 'bounds') notify('Mẫu vượt ra ngoài bản đồ.')
++      else if (issue === 'slope') notify('Không thể đặt công trình trên dốc.')
+       else if (issue === 'occupied') notify('Có ô dưới mẫu đang bị chiếm.')
+       else notify(item.surface === 'water' ? 'Toàn bộ mẫu phải nằm trên nước.' : 'Toàn bộ mẫu phải nằm trên đất.')
+       return
+@@ -158,8 +178,12 @@
+     commit(paint(cells, tool, [index], { prop }))
+     return
+   }
+-  const next = paint(cells, tool, indices, options)
+-  if (next === cells && !['erase', 'raise', 'lower'].includes(tool)) {
++  const terrain = isTerrainTool(tool)
++  const selection = terrain ? terrainBrush(indices, options.radius) : indices
++  const next = paint(cells, tool, selection, { ...options, slope })
++  terrainWarning = terrain && terrainTouchesStructure(cells, next)
++  if (terrain && next === cells) refresh()
++  if (next === cells && !terrain && tool !== 'erase') {
+     notify('Chọn một ô trên đất hoặc đổi bút.')
+   }
+   commit(next)
+@@ -349,7 +373,7 @@
+ })
+ 
+ setHour(hour)
+-createWorld(byId('map'), onStroke, () => tool, (id, error) => {
++createWorld(byId('map'), onStroke, () => options.radius, (id, error) => {
+   console.error(error)
+   notify('Không tải được ' + catalogById.get(id).label + '. Kiểm tra thư mục models cạnh bản chơi.')
+ }).then(result => {
+diff -ruN a/src/rules.mjs b/src/rules.mjs
+--- a/src/rules.mjs	2026-11-30 10:38:16
++++ b/src/rules.mjs	2026-11-30 10:47:21
+@@ -11,14 +11,16 @@
+ export const inBounds = (x, z) => x >= 0 && z >= 0 && x < width && z < depth
+ export const position = (x, z) => [(x - (width - 1) / 2) * size, (z - (depth - 1) / 2) * size]
+ export const adjacent = [[0, -1], [1, 0], [0, 1], [-1, 0]]
++export const isTerrainTool = tool => tool === 'raise' || tool === 'lower'
++export const blocksSlope = (tool, cell) => cell.slope === true && ['house', 'wall', 'tower'].includes(tool)
+ 
+ export const tools = {
+   house: { label: 'Nhà', hint: 'Bấm để dựng nhà, kéo để nới diện tích.' },
+   wall: { label: 'Tường', hint: 'Kéo một nét để vẽ tường. Góc gấp sẽ có tháp.' },
+   tower: { label: 'Tháp', hint: 'Bấm lên đất để dựng tháp.' },
+   path: { label: 'Đường', hint: 'Kéo qua đất, dốc hoặc nước để tạo đường, bậc thang hoặc cầu.' },
+-  raise: { label: 'Nâng đất', hint: 'Kéo qua nền đất hoặc nước để nâng một tầng.' },
+-  lower: { label: 'Hạ đất', hint: 'Kéo để hạ một tầng. Tầng thấp nhất trở về mặt nước.' },
++  raise: { label: 'Nâng đất', hint: 'Kéo để nâng một tầng. Giữ Shift để tạo dốc.' },
++  lower: { label: 'Hạ đất', hint: 'Kéo để hạ một tầng. Giữ Shift để tạo dốc.' },
+   tree: { label: 'Cây', hint: 'Kéo để trồng liễu và cụm tre.' },
+   decor: { label: 'Trang trí', hint: 'Kéo để rải đèn, bụi hoa và đồ gốm.' },
+   erase: { label: 'Tẩy', hint: 'Kéo để xóa công trình, cây hoặc đường.' },
+@@ -86,6 +88,90 @@
+   return result
+ }
+ 
++export function terrainBrush(stroke, radius) {
++  const selection = new Set()
++  const reach = radius / size
++  for (let i = 0; i < stroke.length; i += 1) {
++    const [ax, az] = coord(stroke[Math.max(0, i - 1)])
++    const [bx, bz] = coord(stroke[i])
++    const dx = bx - ax
++    const dz = bz - az
++    const lengthSquared = dx * dx + dz * dz
++    for (let z = Math.max(0, Math.ceil(Math.min(az, bz) - reach)); z <= Math.min(depth - 1, Math.floor(Math.max(az, bz) + reach)); z += 1) {
++      for (let x = Math.max(0, Math.ceil(Math.min(ax, bx) - reach)); x <= Math.min(width - 1, Math.floor(Math.max(ax, bx) + reach)); x += 1) {
++        const t = lengthSquared ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / lengthSquared)) : 0
++        if ((x - ax - t * dx) ** 2 + (z - az - t * dz) ** 2 <= reach ** 2 + Number.EPSILON) selection.add(indexOf(x, z))
++      }
++    }
++  }
++  return [...selection]
++}
++
++export function cellAcross(index, edge) {
++  const [x, z] = coord(index)
++  const [dx, dz] = adjacent[edge]
++  return inBounds(x + dx, z + dz) ? indexOf(x + dx, z + dz) : -1
++}
++
++export function slopeAcross(cells, index) {
++  const cell = cells[index]
++  if (!cell?.slope || !Number.isInteger(cell.slopeEdge) || !adjacent[cell.slopeEdge]) return -1
++  const other = cellAcross(index, cell.slopeEdge)
++  const opposite = cells[other]
++  return opposite?.slope && opposite.slopeEdge === (cell.slopeEdge + 2) % 4
++    && cell.level && opposite.level && Math.abs(opposite.level - cell.level) === 1 ? other : -1
++}
++
++export function needsStairs(cells, index, other) {
++  return cells[other]?.kind === 'path' && cells[other].level > cells[index].level && slopeAcross(cells, index) !== other
++}
++
++function existingSlopeEdges(cells, selected, step) {
++  const pairs = []
++  for (const index of selected) {
++    if (!cells[index]?.level || cells[index].slope) continue
++    for (let edge = 0; edge < adjacent.length; edge += 1) {
++      const across = cellAcross(index, edge)
++      const other = cells[across]
++      if (selected.has(across) && other?.level && !other.slope && other.level === cells[index].level + step) {
++        pairs.push({ index, across, edge })
++      }
++    }
++  }
++  return pairs
++}
++
++function newSlopeEdges(before, next, selected) {
++  const pairs = []
++  for (const index of selected) {
++    if (!next[index]?.level || next[index].level === before[index].level) continue
++    for (let edge = 0; edge < adjacent.length; edge += 1) {
++      const across = cellAcross(index, edge)
++      if (selected.has(across) || !next[across]?.level || before[index].level !== next[across].level) continue
++      // Reserve the inside edge of a new plateau so the ramp stays within the brush.
++      const inside = cellAcross(index, (edge + 2) % 4)
++      if (selected.has(inside) && next[inside].level === next[index].level && before[inside].level === before[index].level) {
++        pairs.push({ index: inside, across: index, edge })
++      }
++    }
++  }
++  return pairs
++}
++
++function paintSlopes(next, pairs, restoredEdge) {
++  const counts = adjacent.map((_, edge) => pairs.filter(pair => pair.edge === edge).length)
++  const direction = counts.indexOf(Math.max(...counts))
++  const used = new Set()
++  for (const { index, across, edge } of pairs) {
++    if (edge !== direction || used.has(index) || used.has(across)) continue
++    const outer = restoredEdge?.[across] ?? next[across]
++    next[index] = { ...next[index], slope: true, slopeEdge: edge }
++    next[across] = { ...outer, slope: true, slopeEdge: (edge + 2) % 4 }
++    used.add(index)
++    used.add(across)
++  }
++}
++
+ // Models are centred on the anchor cell. A shared edge alone does not occupy a neighbour.
+ export function footprint(index, dimensions, turn) {
+   const [x, z] = coord(index)
+@@ -129,6 +215,15 @@
+   return occupied
+ }
+ 
++export function terrainTouchesStructure(cells, next) {
++  const occupied = occupiedModels(cells)
++  return next.some((cell, index) => {
++    const before = cells[index]
++    return (cell.level !== before.level || cell.slope !== before.slope || cell.slopeEdge !== before.slopeEdge)
++      && (before.prop || occupied.has(index) || ['house', 'wall', 'tower', 'path'].includes(before.kind))
++  })
++}
++
+ export function modelPlacement(cells, index, prop) {
+   return placementAt(cells, index, prop, occupiedModels(cells))
+ }
+@@ -138,6 +233,7 @@
+   if (!item?.real || !cells[index]) return { indices: [], issue: 'bounds' }
+   const { indices, outside } = propFootprint(index, prop, item)
+   if (outside) return { indices, issue: 'bounds' }
++  if (['buildings', 'defenses'].includes(item.group) && indices.some(at => cells[at].slope)) return { indices, issue: 'slope' }
+   if (indices.some(at => !allowedSurface(item, cells[at].level))) return { indices, issue: 'surface' }
+   if (indices.some(at => {
+     const { kind, level } = cells[at]
+@@ -147,8 +243,12 @@
+   return { indices }
+ }
+ 
+-export function paint(cells, tool, selection, options) {
++export function paint(cells, tool, selection, options = {}) {
+   const next = [...cells]
++  const selected = new Set(selection)
++  const terrainEdit = isTerrainTool(tool)
++  const step = tool === 'raise' ? 1 : -1
++  const existingEdges = terrainEdit && options.slope ? existingSlopeEdges(cells, selected, step) : []
+   const occupied = tool === 'model' ? new Map(occupiedModels(cells)) : occupiedModels(cells)
+   function removeProp(index) {
+     const { prop, ...remaining } = next[index]
+@@ -161,7 +261,7 @@
+       pathDirections.set(index, coord(index)[0] !== coord(other)[0] ? 'x' : 'z')
+     })
+   }
+-  for (const index of new Set(selection)) {
++  for (const index of selected) {
+     const cell = next[index]
+     if (!cell) continue
+     if (tool === 'model') {
+@@ -171,37 +271,58 @@
+       const item = catalogById.get(prop.id)
+       next[index] = { ...cell, prop: { ...prop, scale: modelScaleIndex(item, prop.scale) } }
+       for (const at of indices) occupied.set(at, [index])
+-    } else if (tool === 'raise' || tool === 'lower') {
+-      const level = Math.min(heights.length - 1, Math.max(0, cell.level + (tool === 'raise' ? 1 : -1)))
++    } else if (terrainEdit) {
++      if (existingEdges.length) continue
++      const partner = slopeAcross(cells, index)
++      if (partner >= 0 && !selected.has(partner)) continue
++      const level = Math.min(heights.length - 1, Math.max(0, cell.level + step))
+       if (level === cell.level) continue
+-      for (const owner of occupied.get(index) ?? []) {
+-        const item = catalogById.get(next[owner].prop?.id)
+-        if (item && !allowedSurface(item, level)) removeProp(owner)
++      const { slope, slopeEdge, prop } = cell
++      next[index] = level ? { ...cell, level } : { level, ...(prop && { prop }) }
++      if (slope) {
++        delete next[index].slope
++        delete next[index].slopeEdge
+       }
+-      const saved = next[index].prop
+-      next[index] = level ? { ...next[index], level } : { level, ...(saved && { prop: saved }) }
+     } else if (tool === 'erase') {
+       const owner = cells[index].prop ? index : occupied.get(index)?.[0]
+       if (owner !== undefined) {
+         removeProp(owner)
+       } else if (cell.kind) {
+-        next[index] = { level: cell.level }
++        const { level, slope, slopeEdge } = cell
++        next[index] = { level, ...(slope && { slope, slopeEdge }) }
+       }
+     } else if (tool === 'path') {
+       if (!cell.level && occupied.has(index)) continue
+       const style = options.path
+       const axis = pathDirections.get(index)
+       if (cell.kind !== tool || cell.style !== style || cell.axis !== axis) {
+-        next[index] = { level: cell.level, ...(cell.prop && { prop: cell.prop }), kind: tool, style, axis }
++        const { level, prop, slope, slopeEdge } = cell
++        next[index] = { level, ...(prop && { prop }), ...(slope && { slope, slopeEdge }), kind: tool, style, axis }
+       }
+-    } else if (cell.level && !occupied.has(index) && Object.hasOwn(tools, tool)) {
++    } else if (cell.level && !blocksSlope(tool, cell) && !occupied.has(index) && Object.hasOwn(tools, tool)) {
+       const variant = tool === 'house' || tool === 'tower' ? options.height : undefined
+       const roof = tool === 'house' || tool === 'tower' ? options.roof : undefined
+       if (cell.kind !== tool || cell.variant !== variant || cell.roof !== roof) {
+-        next[index] = { level: cell.level, ...(cell.prop && { prop: cell.prop }), kind: tool, variant, roof }
++        const { level, prop, slope, slopeEdge } = cell
++        next[index] = { level, ...(prop && { prop }), ...(slope && { slope, slopeEdge }), kind: tool, variant, roof }
+       }
+     }
+   }
++  if (terrainEdit) {
++    if (existingEdges.length) paintSlopes(next, existingEdges)
++    else if (options.slope) paintSlopes(next, newSlopeEdges(cells, next, selected), cells)
++    next.forEach((cell, index) => {
++      if (cell.slopeEdge !== undefined && slopeAcross(next, index) < 0) {
++        const { slope, slopeEdge, ...flat } = cell
++        next[index] = flat
++      }
++      if (cell.level === cells[index].level) return
++      for (const owner of occupied.get(index) ?? []) {
++        const item = catalogById.get(next[owner].prop?.id)
++        if (item && !allowedSurface(item, cell.level)) removeProp(owner)
++      }
++    })
++  }
+   return next.some((cell, index) => cell !== cells[index]) ? next : cells
+ }
+ 
+@@ -216,7 +337,11 @@
+       || (cell.roof !== undefined && !['jade', 'clay', 'stone'].includes(cell.roof))
+       || (cell.style !== undefined && !['dirt', 'stone'].includes(cell.style))
+       || (cell.axis !== undefined && !['x', 'z'].includes(cell.axis)))) return null
+-    const cells = saved.cells.map(cell => {
++    const cells = saved.cells.map(savedCell => {
++      const { slope, slopeEdge, ...base } = savedCell
++      const cell = slope === true && base.level
++        ? { ...base, slope, ...(Number.isInteger(slopeEdge) && adjacent[slopeEdge] && { slopeEdge }) }
++        : base
+       if (cell.prop === undefined) return cell
+       const { prop, ...terrain } = cell
+       const item = catalogById.get(prop?.id)
+diff -ruN a/src/scale.mjs b/src/scale.mjs
+--- a/src/scale.mjs	2026-11-30 10:38:16
++++ b/src/scale.mjs	2026-11-30 10:39:27
+@@ -233,8 +233,9 @@
+ export const SCATTER_LIMITS = { grass: 4800, rocks: 320 }
+ 
+ export const TERRAIN = {
+-  seabed: -0.65, cornerJitter: CELL * 0.12, cliffJitter: CELL * 0.06,
+-  highlightLift: 0.065,
++  seabed: -0.65, meshStep: CELL / 4, cornerRadius: CELL * 0.375, edgeJitter: CELL * 0.08,
++  slopeLength: CELL * 2, brushRadii: Object.freeze([CELL, CELL * 2, CELL * 4]), defaultBrushRadius: CELL * 2,
++  highlightLift: 0.065, foundationInset: 0.015, foundationOverlap: 0.025,
+ }
+ export const WATER = {
+   extent: 2 * (CAMERA.far + CAMERA.maxDistance + Math.max(MAP_WIDTH, MAP_DEPTH)),
+diff -ruN a/src/terrain.mjs b/src/terrain.mjs
+--- a/src/terrain.mjs	1970-01-01 08:00:00
++++ b/src/terrain.mjs	2026-11-30 10:46:38
+@@ -0,0 +1,230 @@
++import { adjacent, cellAcross, coord, depth, heights, inBounds, indexOf, position, size, slopeAcross, width } from './rules.mjs'
++import { MAP_DEPTH, MAP_WIDTH, TERRAIN, WATER_LEVEL } from './scale.mjs'
++
++const divisions = size / TERRAIN.meshStep
++const stride = width + 1
++const mapX = -MAP_WIDTH / 2
++const mapZ = -MAP_DEPTH / 2
++const cornerOffset = TERRAIN.cornerRadius * (1 - Math.SQRT1_2)
++const cornerFalloff = size / (2 * cornerOffset)
++const corners = [[0, 0], [1, 0], [1, 1], [0, 1]]
++const quadrants = [[0, 0], [-1, 0], [-1, -1], [0, -1]]
++const heightOf = level => level ? heights[level] : TERRAIN.seabed
++const mix = (a, b, t) => a + (b - a) * t
++
++export function terrainRandom(index) {
++  const value = Math.sin(index * 37.151 + 1.34) * 43758.5453
++  return value - Math.floor(value)
++}
++
++export function createTerrain(cells) {
++  const ramps = cells.map((cell, index) => {
++    const other = slopeAcross(cells, index)
++    if (other < 0) return null
++    const high = cells[other].level > cell.level
++    const [wx, wz] = position(...coord(index))
++    const [dx, dz] = adjacent[cell.slopeEdge]
++    return {
++      x: wx + dx * size / 2, z: wz + dz * size / 2, dx: high ? dx : -dx, dz: high ? dz : -dz,
++      low: heights[Math.min(cell.level, cells[other].level)], high: heights[Math.max(cell.level, cells[other].level)],
++    }
++  })
++  const levels = cells.map(cell => cell.level)
++  const cornerOffsets = []
++  for (let z = 0; z <= depth; z += 1) {
++    for (let x = 0; x <= width; x += 1) {
++      const tiles = quadrants.map(([dx, dz]) => inBounds(x + dx, z + dz) ? indexOf(x + dx, z + dz) : -1)
++      const nearby = tiles.map(index => levels[index] ?? 0)
++      // Offset toward the isolated quadrant at a convex or concave corner.
++      const lone = nearby.findIndex(level => nearby.filter(value => value === level).length === 1)
++      const threeEqual = lone >= 0 && nearby.every((level, i) => i === lone || level === nearby[(lone + 1) % 4])
++      if (threeEqual && !tiles.some(index => ramps[index])) {
++        const [dx, dz] = quadrants[lone]
++        cornerOffsets.push([(2 * dx + 1) * cornerOffset, (2 * dz + 1) * cornerOffset])
++      } else {
++        cornerOffsets.push([0, 0])
++      }
++    }
++  }
++
++  const edges = []
++  function boundary(x, z, edge, index) {
++    const [ax, az] = corners[edge]
++    const [bx, bz] = corners[(edge + 1) % 4]
++    const reverse = edge >= 2
++    const start = reverse ? (z + bz) * stride + x + bx : (z + az) * stride + x + ax
++    const horizontal = az === bz
++    const end = start + (horizontal ? 1 : stride)
++    const key = start * 2 + Number(horizontal)
++    let points = edges[key]
++    if (!points) {
++      const other = cellAcross(index, edge)
++      const cliff = levels[index] !== (levels[other] ?? 0)
++      const ramp = ramps[index] || ramps[other]
++      const count = cliff || ramp ? divisions : 1
++      const [sx, sz] = cornerOffsets[start]
++      const [ex, ez] = cornerOffsets[end]
++      const px = mapX + (start % stride) * size
++      const pz = mapZ + Math.floor(start / stride) * size
++      const jitter = (terrainRandom(key) - 0.5) * 2 * TERRAIN.edgeJitter
++      points = []
++      for (let i = 0; i <= count; i += 1) {
++        const t = i / count
++        const fadeStart = (1 - t) ** cornerFalloff
++        const fadeEnd = t ** cornerFalloff
++        const noise = cliff && !ramp ? jitter * Math.sin(Math.PI * t) ** 2 : 0
++        points.push([
++          px + (horizontal ? t * size : noise) + sx * fadeStart + ex * fadeEnd,
++          pz + (horizontal ? noise : t * size) + sz * fadeStart + ez * fadeEnd,
++        ])
++      }
++      edges[key] = points
++    }
++    return reverse ? points.slice().reverse() : points
++  }
++
++  function tileHeight(index, x, z) {
++    const ramp = ramps[index]
++    if (!ramp) return heightOf(levels[index])
++    const fraction = 0.5 + ((x - ramp.x) * ramp.dx + (z - ramp.z) * ramp.dz) / TERRAIN.slopeLength
++    const t = Math.max(0, Math.min(1, fraction))
++    return mix(ramp.low, ramp.high, t * t * (3 - 2 * t))
++  }
++
++  const points = []
++  const indices = []
++  const owners = []
++  const sides = []
++  const tiles = []
++  let tile
++  const rims = []
++  const topFaces = []
++  function vertex(x, z, y, shade) {
++    const id = points.length / 3
++    points.push(x, y, z)
++    sides.push(shade)
++    tiles.push(tile)
++    return id
++  }
++  function triangle(a, b, c, index) {
++    indices.push(a, b, c)
++    owners.push(index)
++  }
++
++  for (let index = 0; index < cells.length; index += 1) {
++    if (!levels[index]) continue
++    tile = index
++    const [x, z] = coord(index)
++    const wx = mapX + x * size
++    const wz = mapZ + z * size
++    const boundaryPoints = adjacent.map((_, edge) => boundary(x, z, edge, index))
++    const first = indices.length
++    const rim = boundaryPoints.flatMap(edge => edge.slice(0, -1))
++    if (ramps[index]) {
++      const start = points.length / 3
++      for (let j = 0; j <= divisions; j += 1) {
++        for (let i = 0; i <= divisions; i += 1) {
++          const px = wx + i * TERRAIN.meshStep
++          const pz = wz + j * TERRAIN.meshStep
++          vertex(px, pz, tileHeight(index, px, pz), 0)
++          if (i === divisions || j === divisions) continue
++          const a = start + j * (divisions + 1) + i
++          const b = a + divisions + 1
++          triangle(a, b, b + 1, index)
++          triangle(a, b + 1, a + 1, index)
++        }
++      }
++    } else {
++      if (rim.some(([px, pz], i) => px !== wx + corners[i % 4][0] * size || pz !== wz + corners[i % 4][1] * size)) rims[index] = rim
++      const top = rim.map(([px, pz]) => vertex(px, pz, heights[levels[index]], 0))
++      if (top.length === 4) {
++        triangle(top[0], top[3], top[2], index)
++        triangle(top[0], top[2], top[1], index)
++      } else {
++        const center = vertex(wx + size / 2, wz + size / 2, heights[levels[index]], 0)
++        top.forEach((a, i) => triangle(center, top[(i + 1) % top.length], a, index))
++      }
++    }
++
++    topFaces[index] = [first, indices.length]
++    boundaryPoints.forEach((edgePoints, edge) => {
++      const other = cellAcross(index, edge)
++      if (!ramps[index] && !ramps[other] && levels[index] <= (levels[other] ?? 0)) return
++      const bottom = (px, pz) => other < 0 ? TERRAIN.seabed : tileHeight(other, px, pz)
++      for (let i = 1; i < edgePoints.length; i += 1) {
++        let [ax, az] = edgePoints[i - 1]
++        let [bx, bz] = edgePoints[i]
++        let aHigh = tileHeight(index, ax, az)
++        let bHigh = tileHeight(index, bx, bz)
++        let aLow = bottom(ax, az)
++        let bLow = bottom(bx, bz)
++        const aDrop = aHigh - aLow
++        const bDrop = bHigh - bLow
++        if (Math.max(aDrop, bDrop) <= Number.EPSILON) continue
++        if (Math.min(aDrop, bDrop) < 0) {
++          const t = aDrop / (aDrop - bDrop)
++          const cut = [mix(ax, bx, t), mix(az, bz, t), mix(aHigh, bHigh, t)]
++          if (aDrop < 0) [ax, az, aHigh, aLow] = [...cut, cut[2]]
++          else [bx, bz, bHigh, bLow] = [...cut, cut[2]]
++        }
++        const a = vertex(ax, az, aHigh, 1)
++        const b = vertex(bx, bz, bHigh, 1)
++        const c = vertex(bx, bz, bLow, 2)
++        const d = vertex(ax, az, aLow, 2)
++        triangle(a, b, c, index)
++        triangle(a, c, d, index)
++      }
++    })
++  }
++
++  function contains(index, x, z) {
++    if (ramps[index] || !rims[index]) {
++      const cx = index % width
++      const cz = Math.floor(index / width)
++      return x >= mapX + cx * size && x <= mapX + (cx + 1) * size
++        && z >= mapZ + cz * size && z <= mapZ + (cz + 1) * size
++    }
++    const rim = rims[index]
++    let inside = false
++    for (let i = 0, j = rim.length - 1; i < rim.length; j = i, i += 1) {
++      const [ax, az] = rim[i]
++      const [bx, bz] = rim[j]
++      if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) inside = !inside
++    }
++    return inside
++  }
++
++  function rampHeight(index, x, z) {
++    const ramp = ramps[index]
++    const step = TERRAIN.meshStep
++    const along = ramp.dx ? x : z
++    const low = Math.floor(along / step) * step
++    // Match the piecewise-linear triangles of the rendered mesh.
++    return ramp.dx ? mix(tileHeight(index, low, z), tileHeight(index, low + step, z), (along - low) / step)
++      : mix(tileHeight(index, x, low), tileHeight(index, x, low + step), (along - low) / step)
++  }
++
++  function surfaceAt(x, z) {
++    const column = Math.floor((x - mapX) / size)
++    const row = Math.floor((z - mapZ) / size)
++    const home = indexOf(column, row)
++    const candidates = [inBounds(column, row) ? home : -1]
++    // Only points near a grid edge can cross into a warped neighbour.
++    const margin = cornerOffset + TERRAIN.edgeJitter
++    const localX = x - mapX - column * size
++    const localZ = z - mapZ - row * size
++    const dx = localX < margin ? -1 : localX > size - margin ? 1 : 0
++    const dz = localZ < margin ? -1 : localZ > size - margin ? 1 : 0
++    if (dx && inBounds(column + dx, row)) candidates.push(home + dx)
++    if (dz && inBounds(column, row + dz)) candidates.push(home + dz * width)
++    if (dx && dz && inBounds(column + dx, row + dz)) candidates.push(home + dx + dz * width)
++    let result = TERRAIN.seabed
++    for (const index of candidates) {
++      if (!levels[index] || !contains(index, x, z)) continue
++      result = Math.max(result, ramps[index] ? rampHeight(index, x, z) : heights[levels[index]])
++    }
++    return result
++  }
++
++  return { points, indices, owners, sides, tiles, topFaces, surfaceAt, ramps, rampHeight, heightAt: (x, z) => Math.max(WATER_LEVEL, surfaceAt(x, z)) }
++}
+diff -ruN a/src/world.js b/src/world.js
+--- a/src/world.js	2026-11-30 10:38:16
++++ b/src/world.js	2026-11-30 10:48:38
+@@ -5,8 +5,12 @@
+ import { modelBounds } from './model-bounds.mjs'
+ import { sortieWagon } from './wagon.mjs'
+ import { loadModelFile } from './model-loader.js'
+-import { adjacent, area, coord, depth, heights, inBounds, indexOf, modelPlacement, position, size, strokeLine, width } from './rules.mjs'
+ import {
++  adjacent, area, blocksSlope, coord, depth, heights, inBounds, indexOf, isTerrainTool, modelPlacement,
++  needsStairs, position, size, strokeLine, terrainBrush, width,
++} from './rules.mjs'
++import { createTerrain, terrainRandom as stableRandom } from './terrain.mjs'
++import {
+   BACKGROUND_PEAKS, BUILDING, CAMERA, FOG, FORTIFICATION, houseDimensions, LEGACY, LEGACY_CELL, MAP_DEPTH, MAP_WIDTH,
+   PEAK_BASE_HEIGHT, PROP_ANCHOR, SCATTER_LIMITS, SHADOW, TEMP_WALL, TERRAIN, WATER, WATER_LEVEL,
+ } from './scale.mjs'
+@@ -28,10 +32,6 @@
+ const tileCount = width * depth
+ const dummy = new THREE.Object3D()
+ const color = new THREE.Color()
+-const stableRandom = index => {
+-  const value = Math.sin(index * 37.151 + 1.34) * 43758.5453
+-  return value - Math.floor(value)
+-}
+ const neighbor = (cells, x, z) => inBounds(x, z) ? cells[indexOf(x, z)] : undefined
+ const mat = (value, roughness = 0.94) => new THREE.MeshStandardMaterial({ color: value, roughness })
+ const wallMat = mat(0xccb397)
+@@ -87,10 +87,10 @@
+   ['clay-wine-jar-8eea26', 'jar'],
+ ])
+ 
+-function configureProp(object, placement, index, level) {
++function configureProp(object, placement, index, level, surface) {
+   const item = catalogById.get(placement.id)
+   const [x, z] = position(...coord(index))
+-  object.position.set(x, level ? heights[level] + PROP_ANCHOR.landLift : WATER_LEVEL - PROP_ANCHOR.waterSink, z)
++  object.position.set(x, level ? surface.heightAt(x, z) + PROP_ANCHOR.landLift : WATER_LEVEL - PROP_ANCHOR.waterSink, z)
+   object.rotation.y = placement.turn * Math.PI / 2
+   object.scale.setScalar(modelScale(item, placement.scale))
+ }
+@@ -164,67 +164,39 @@
+   return object
+ }
+ 
+-function corner(x, z) {
+-  const seed = x * 97 + z * 237
+-  return [
+-    (x - width / 2) * size + (stableRandom(seed) - 0.5) * TERRAIN.cornerJitter,
+-    (z - depth / 2) * size + (stableRandom(seed + 9) - 0.5) * TERRAIN.cornerJitter,
+-  ]
+-}
+-
+-function landscape(cells) {
+-  const points = []
+-  const colors = []
+-  const indices = []
+-  function face(a, b, c, d, tintA, tintB = tintA) {
+-    const count = points.length / 3
+-    points.push(...a, ...b, ...c, ...d)
+-    for (const tint of [tintA, tintA, tintB, tintB]) {
+-      color.setHex(tint)
+-      colors.push(color.r, color.g, color.b)
++function landscape(surface) {
++  const { points, indices, tiles, sides } = surface
++  const colors = new Float32Array(points.length)
++  const earth = green.map(tint => new THREE.Color(tint))
++  const stone = cliffs.map(tint => new THREE.Color(tint))
++  const foot = new THREE.Color(0x7d705a)
++  let tile = -1
++  let grass
++  let rock
++  for (let i = 0; i < tiles.length; i += 1) {
++    if (tiles[i] !== tile) {
++      tile = tiles[i]
++      grass = earth[Math.floor(stableRandom(tile) * earth.length)]
++      rock = stone[Math.floor(stableRandom(tile + 39) * stone.length)]
+     }
+-    indices.push(count, count + 1, count + 2, count, count + 2, count + 3)
++    const tint = sides[i] === 0 ? grass : sides[i] === 1 ? rock : foot
++    tint.toArray(colors, i * 3)
+   }
+-  cells.forEach((cell, index) => {
+-    if (!cell.level) return
+-    const [x, z] = coord(index)
+-    const y = heights[cell.level]
+-    const corners = [corner(x, z), corner(x + 1, z), corner(x + 1, z + 1), corner(x, z + 1)]
+-    const top = corners.map(([a, b]) => [a, y, b])
+-    const tint = green[Math.floor(stableRandom(index) * green.length)]
+-    face(top[3], top[2], top[1], top[0], tint)
+-    adjacent.forEach(([dx, dz], i) => {
+-      const below = neighbor(cells, x + dx, z + dz)?.level ?? 0
+-      if (below >= cell.level) return
+-      const low = below ? heights[below] : TERRAIN.seabed
+-      const j = (i + 1) % 4
+-      const [ax, az] = corners[i]
+-      const [bx, bz] = corners[j]
+-      const mid = low + (y - low) * (0.48 + stableRandom(index + i) * 0.26)
+-      // Chung góc với ô đất thấp và với các vách kề, kể cả ở mép nước.
+-      const footA = [ax, low, az]
+-      const footB = [bx, low, bz]
+-      const middleA = [ax, mid, az]
+-      const middleB = [bx, mid - TERRAIN.cliffJitter, bz]
+-      const rock = cliffs[Math.floor(stableRandom(index + i * 39) * cliffs.length)]
+-      face(top[i], top[j], middleB, middleA, tint, rock)
+-      face(middleA, middleB, footB, footA, rock, 0x7d705a)
+-    })
+-  })
+   const geometry = new THREE.BufferGeometry()
+   geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
++  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+   geometry.setIndex(indices)
+   geometry.computeVertexNormals()
+   return geometry
+ }
+ 
+-function shoreRocks(parent, cells) {
++function shoreRocks(parent, cells, surface) {
+   const seeds = []
+   cells.forEach((cell, index) => {
+     if (!cell.level) return
+     const [x, z] = coord(index)
+     const [wx, wz] = position(x, z)
++    if (surface.ramps[index] && stableRandom(index) > 0.65) seeds.push([wx, wz, 0, 0, index])
+     adjacent.forEach(([dx, dz], edge) => {
+       if (neighbor(cells, x + dx, z + dz)?.level) return
+       const seed = index * 7 + edge * 931
+@@ -244,7 +216,10 @@
+     const shift = (stableRandom(seed + 3) - 0.5) * rock.shift * legacyScale
+     const scale = (rock.minSize + stableRandom(seed + 4) * rock.sizeRange) * legacyScale
+     const edge = rock.edgeOffset * legacyScale
+-    dummy.position.set(wx + dx * edge + dz * shift, WATER_LEVEL + rock.lift * legacyScale, wz + dz * edge + dx * shift)
++    const px = wx + dx * edge + (dx ? 0 : dz || 1) * shift
++    const pz = wz + dz * edge + dx * shift
++    const y = Math.max(WATER_LEVEL + rock.lift * legacyScale, surface.surfaceAt(px, pz))
++    dummy.position.set(px, y, pz)
+     dummy.rotation.set(0.27, stableRandom(seed + 5) * Math.PI, 0.19)
+     dummy.scale.set(scale * 1.32, scale * 1.02, scale * 0.85)
+     dummy.updateMatrix()
+@@ -254,7 +229,7 @@
+   parent.add(rocks)
+ }
+ 
+-function scatterGrass(parent, cells, hourUniform) {
++function scatterGrass(parent, cells, hourUniform, surface) {
+   const plots = []
+   cells.forEach((cell, index) => {
+     if (cell.level && (!cell.kind || cell.kind === 'tree')) plots.push(index)
+@@ -270,6 +245,7 @@
+       transformed.x += sin(uWind * 2.1 + phase) * position.y * .24;`)
+   }
+   const grass = new THREE.InstancedMesh(grassGeo, material, count)
++  let instance = 0
+   plots.forEach((index, plot) => {
+     const [x, z] = position(...coord(index))
+     const start = Math.floor(plot / plots.length * count)
+@@ -278,14 +254,20 @@
+     const spread = LEGACY.grass.spread * legacyScale
+     for (let i = start; i < end; i += 1) {
+       const seed = index * 41 + (i - start) * 13
+-      dummy.position.set(x + (stableRandom(seed) - 0.5) * spread, heights[cells[index].level], z + (stableRandom(seed + 4) - 0.5) * spread)
++      const px = x + (stableRandom(seed) - 0.5) * spread
++      const pz = z + (stableRandom(seed + 4) - 0.5) * spread
++      const y = surface.surfaceAt(px, pz)
++      if (y <= WATER_LEVEL) continue
++      dummy.position.set(px, y, pz)
+       dummy.rotation.set(0, stableRandom(seed + 5) * Math.PI, 0)
+       dummy.scale.setScalar((0.65 + stableRandom(seed + 7) * 0.75) * legacyScale)
+       dummy.updateMatrix()
+-      grass.setMatrixAt(i, dummy.matrix)
+-      grass.setColorAt(i, color.setHex(stableRandom(seed + 11) > 0.7 ? 0xeee2a1 : 0x869c67))
++      grass.setMatrixAt(instance, dummy.matrix)
++      grass.setColorAt(instance, color.setHex(stableRandom(seed + 11) > 0.7 ? 0xeee2a1 : 0x869c67))
++      instance += 1
+     }
+   })
++  grass.count = instance
+   grass.userData.disposableMaterial = true
+   parent.add(grass)
+ }
+@@ -422,7 +404,59 @@
+   }
+ }
+ 
+-function path(parent, cells, models, x, z, cell, bridged) {
++function foundation(parent, surface, x, z, y, width, depth) {
++  const { meshStep, foundationInset, foundationOverlap } = TERRAIN
++  const halfWidth = width / 2 - foundationInset
++  const halfDepth = depth / 2 - foundationInset
++  if (halfWidth <= 0 || halfDepth <= 0) return
++  const across = Math.ceil(width / meshStep)
++  const along = Math.ceil(depth / meshStep)
++  let ground = surface.surfaceAt(x, z)
++  for (let i = 0; i <= across; i += 1) {
++    const px = x + halfWidth * (2 * i / across - 1)
++    ground = Math.min(ground, surface.surfaceAt(px, z - halfDepth), surface.surfaceAt(px, z + halfDepth))
++  }
++  for (let i = 0; i <= along; i += 1) {
++    const pz = z + halfDepth * (2 * i / along - 1)
++    ground = Math.min(ground, surface.surfaceAt(x - halfWidth, pz), surface.surfaceAt(x + halfWidth, pz))
++  }
++  if (y - ground <= foundationOverlap) return
++  const bottom = ground - foundationOverlap
++  block(parent, capMat, x, (y + bottom) / 2, z, 2 * halfWidth, y - bottom, 2 * halfDepth)
++}
++
++function rampRoad(parent, surface, index, wx, wz, directions, material) {
++  const half = LEGACY.path.width * legacyScale / 2
++  const edge = size / 2
++  const step = TERRAIN.meshStep
++  const lift = (LEGACY.path.lift + LEGACY.path.centerHeight / 2) * legacyScale
++  const points = []
++  function strip(left, right, near, far) {
++    for (let z = near; z < far;) {
++      const nextZ = Math.min(far, (Math.floor(z / step) + 1) * step)
++      for (let x = left; x < right;) {
++        const nextX = Math.min(right, (Math.floor(x / step) + 1) * step)
++        for (const [px, pz] of [[x, z], [x, nextZ], [nextX, nextZ], [x, z], [nextX, nextZ], [nextX, z]]) {
++          const y = surface.rampHeight(index, wx + px, wz + pz)
++          points.push(px / legacyScale, (y + lift - parent.position.y) / legacyScale, pz / legacyScale)
++        }
++        x = nextX
++      }
++      z = nextZ
++    }
++  }
++  strip(-half, half, -half, half)
++  for (const [dx, dz] of directions) {
++    if (dx) strip(dx < 0 ? -edge : half, dx < 0 ? -half : edge, -half, half)
++    else strip(-half, half, dz < 0 ? -edge : half, dz < 0 ? -half : edge)
++  }
++  const geometry = new THREE.BufferGeometry()
++  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
++  geometry.computeVertexNormals()
++  mesh(parent, geometry, material, 0, 0, 0).userData.disposableGeometry = true
++}
++
++function path(parent, structures, cells, models, x, z, cell, bridged, surface) {
+   const base = cell.level ? heights[cell.level] : WATER_LEVEL
+   if (!cell.level) {
+     const [sx, sz] = cell.axis === 'x' ? [1, 0] : [0, 1]
+@@ -447,10 +481,29 @@
+       const object = modelAsset(models.bridge, widthWanted, depthWanted)
+       object.scale.y = Math.min(bridge.maxHeight, span * 0.37) / bridgeSize.y
+       object.rotation.y = Boolean(sx) === longX ? 0 : Math.PI / 2
+-      // TẠM VC-003 — Đổi chênh cao thực về hệ cục bộ trước khi nhân tỉ lệ của nhóm.
+-      const bankHeight = (Math.min(heights[start.level], heights[end.level]) - base) / legacyScale
+-      object.position.set(sx * center, bankHeight - bridge.bankInset, sz * center)
+-      parent.add(object)
++      const [wx, wz] = position(x, z)
++      const [cx, cz] = [wx + sx * center * legacyScale, wz + sz * center * legacyScale]
++      const halfSpan = span * legacyScale / 2
++      const reach = halfSpan - TERRAIN.foundationInset
++      const first = surface.surfaceAt(cx - sx * reach, cz - sz * reach)
++      const last = surface.surfaceAt(cx + sx * reach, cz + sz * reach)
++      const dy = last - first
++      const pitch = Math.atan2(dy, 2 * reach)
++      const deck = new THREE.Group()
++      const bankHeight = ((first + last) / 2 - base) / legacyScale
++      deck.position.set(sx * center, bankHeight - bridge.bankInset, sz * center)
++      deck.rotation.set(-sz * pitch, 0, sx * pitch)
++      // Preserve the horizontal coverage after pitching the bridge.
++      object.scale[longX ? 'x' : 'z'] /= Math.cos(pitch)
++      deck.add(object)
++      parent.add(deck)
++      const foot = bridge.bankInset * legacyScale
++      const deckWidth = bridge.width * legacyScale
++      for (const [sign, y] of [[-1, first], [1, last]]) {
++        const along = sign * (halfSpan - foot / 2)
++        foundation(structures, surface, cx + sx * along, cz + sz * along, y,
++          sx ? foot : deckWidth, sz ? foot : deckWidth)
++      }
+       for (const mark of channel) bridged.add(mark)
+     } else {
+       block(parent, woodMat, 0, bridge.pierY, 0, sx ? LEGACY_CELL : bridge.pierWidth, bridge.pierHeight, sz ? LEGACY_CELL : bridge.pierWidth)
+@@ -462,15 +515,27 @@
+   }
+   const road = LEGACY.path
+   const directions = adjacent.filter(([dx, dz]) => neighbor(cells, x + dx, z + dz)?.kind === 'path')
++  const arms = directions.length ? directions : (cell.axis === 'x' ? [[1, 0], [-1, 0]] : [[0, 1], [0, -1]])
+   const material = cell.style === 'stone' ? stoneMat : dirtMat
+-  block(parent, material, 0, road.lift, 0, road.width, road.centerHeight, road.width)
+-  for (const [dx, dz] of directions.length ? directions : (cell.axis === 'x' ? [[1, 0], [-1, 0]] : [[0, 1], [0, -1]])) {
+-    const other = neighbor(cells, x + dx, z + dz)
+-    block(parent, material, dx * road.armStart, road.lift, dz * road.armStart,
+-      dx ? road.armLength : road.width, road.armHeight, dz ? road.armLength : road.width)
+-    // TẠM VC-003 — Sau khi scale nhóm, bậc cuối chạm đúng cao độ tầng trên.
+-    if (other?.kind === 'path' && other.level > cell.level) stairs(parent, dx, dz, (heights[other.level] - base) / legacyScale)
++  const index = indexOf(x, z)
++  const [wx, wz] = position(x, z)
++  if (surface.ramps[index]) rampRoad(parent, surface, index, wx, wz, arms, material)
++  else {
++    block(parent, material, 0, road.lift, 0, road.width, road.centerHeight, road.width)
++    for (const [dx, dz] of arms) {
++      block(parent, material, dx * road.armStart, road.lift, dz * road.armStart,
++        dx ? road.armLength : road.width, road.armHeight, dz ? road.armLength : road.width)
++    }
+   }
++  for (const [dx, dz] of arms) {
++    if (!inBounds(x + dx, z + dz)) continue
++    const other = indexOf(x + dx, z + dz)
++    if (needsStairs(cells, index, other)) {
++      const rise = surface.heightAt(...position(x + dx, z + dz)) - parent.position.y
++      if (rise > 0) stairs(parent, dx, dz, rise / legacyScale)
++    }
++  }
++  if (surface.ramps[index]) return
+   if (cell.style === 'stone') {
+     for (const offset of [-road.paverOffset, 0, road.paverOffset]) {
+       block(parent, capMat, offset, road.paverY, 0, ...road.paver)
+@@ -478,7 +543,7 @@
+   }
+ }
+ 
+-function plantTrees(parent, models, cells) {
++function plantTrees(parent, models, cells, surface) {
+   const trees = { willow: [], bamboo: [] }
+   cells.forEach((cell, index) => {
+     if (cell.kind !== 'tree') return
+@@ -486,7 +551,7 @@
+     const name = stableRandom(index) > 0.36 ? 'willow' : 'bamboo'
+     const { size: modelSize } = models[name]
+     const width = LEGACY.tree.minWidth + stableRandom(index + 6) * LEGACY.tree.widthRange
+-    dummy.position.set(x, heights[cell.level], z)
++    dummy.position.set(x, surface.heightAt(x, z), z)
+     dummy.rotation.set(0, stableRandom(index + 5) * Math.PI * 2, 0)
+     dummy.scale.setScalar(width * legacyScale / Math.max(modelSize.x, modelSize.z)) // TẠM VC-003
+     dummy.updateMatrix()
+@@ -517,35 +582,43 @@
+   parent.add(group)
+ }
+ 
+-function fillScene(parent, models, cells, wind) {
+-  shoreRocks(parent, cells)
+-  scatterGrass(parent, cells, wind)
+-  plantTrees(parent, models, cells)
++function fillScene(parent, models, cells, wind, surface) {
++  shoreRocks(parent, cells, surface)
++  scatterGrass(parent, cells, wind, surface)
++  plantTrees(parent, models, cells, surface)
+   for (const { cell, index, dimensions, mid: [x, z] } of houseBlocks(cells)) {
+     const group = new THREE.Group()
+     structure(group, models, 'house', dimensions, cell.roof, index)
+-    addLegacyGroup(parent, group, x, heights[cell.level], z)
++    const y = heights[cell.level]
++    const inset = LEGACY.house.inset * legacyScale
++    foundation(parent, surface, x, z, y, dimensions.width - inset, dimensions.depth - inset)
++    addLegacyGroup(parent, group, x, y, z)
+   }
+   const bridged = new Set()
+   cells.forEach((cell, index) => {
+     if (!['wall', 'tower', 'path', 'decor'].includes(cell.kind) || bridged.has(index)) return
+     const [x, z] = coord(index)
+     const [wx, wz] = position(x, z)
+-    const y = cell.level ? heights[cell.level] : WATER_LEVEL
++    const y = !cell.level ? WATER_LEVEL
++      : cell.kind === 'path' || cell.kind === 'decor' ? surface.heightAt(wx, wz) : heights[cell.level]
+     const group = new THREE.Group()
++    group.position.y = y
+     if (cell.kind === 'wall') {
+       wall(group, cells, x, z)
++      foundation(parent, surface, wx, wz, y, TEMP_WALL.thickness, TEMP_WALL.thickness)
+       group.position.set(wx, y, wz)
+       parent.add(group)
+       return
+     }
+     if (cell.kind === 'tower') {
+       const dimensions = houseDimensions(1, 1, cell.variant)
++      const base = cell.roof === 'stone' ? LEGACY.drum.baseRadius * 2 * legacyScale : dimensions.width
++      foundation(parent, surface, wx, wz, y, base, base)
+       if (cell.roof === 'stone') roundTower(group, dimensions.height)
+       else structure(group, models, 'tower', dimensions, cell.roof)
+       addLantern(group, LEGACY.decor.towerLantern, LEGACY.decor.towerLantern)
+     }
+-    if (cell.kind === 'path') path(group, cells, models, x, z, cell, bridged)
++    if (cell.kind === 'path') path(group, parent, cells, models, x, z, cell, bridged, surface)
+     if (cell.kind === 'decor') {
+       addLantern(group, LEGACY.decor.lanternX, 0)
+       const [[ax, az], [bx, bz]] = LEGACY.decor.flowers
+@@ -612,27 +685,45 @@
+ 
+ function replaceContents(group) {
+   for (const child of group.children) {
+-    if (child.isInstancedMesh) child.dispose()
+-    if (child.userData.disposableMaterial) child.material.dispose()
++    child.traverse(object => {
++      if (object.isInstancedMesh) object.dispose()
++      if (object.userData.disposableMaterial) object.material.dispose()
++      if (object.userData.disposableGeometry) object.geometry.dispose()
++    })
+   }
+   group.clear()
+ }
+ 
+-function previewGeometry(indices, cells) {
++function previewGeometry(indices, cells, surface, mode, invalidModel) {
+   const vertices = []
++  const colors = []
++  const s = size * 0.46
++  const good = new THREE.Color(0xe3f7a9)
++  const bad = new THREE.Color(0xe99a77)
++  const blocked = new THREE.Color(0xef554c)
+   for (const index of indices) {
+-    const [x, z] = coord(index)
+-    const y = (cells[index].level ? heights[cells[index].level] : WATER_LEVEL) + TERRAIN.highlightLift
+-    const [wx, wz] = position(x, z)
+-    const s = size * 0.46
+-    vertices.push(wx-s,y,wz-s, wx-s,y,wz+s, wx+s,y,wz+s, wx-s,y,wz-s, wx+s,y,wz+s, wx+s,y,wz-s)
++    const [x, z] = position(...coord(index))
++    const tint = invalidModel || blocksSlope(mode, cells[index]) ? blocked : mode === 'erase' || mode === 'lower' ? bad : good
++    const face = surface.topFaces[index]
++    if (face) {
++      for (let i = face[0]; i < face[1]; i += 1) {
++        const offset = surface.indices[i] * 3
++        vertices.push(surface.points[offset], surface.points[offset + 1] + TERRAIN.highlightLift, surface.points[offset + 2])
++        colors.push(tint.r, tint.g, tint.b)
++      }
++    } else {
++      const y = WATER_LEVEL + TERRAIN.highlightLift
++      vertices.push(x-s,y,z-s, x-s,y,z+s, x+s,y,z+s, x-s,y,z-s, x+s,y,z+s, x+s,y,z-s)
++      for (let i = 0; i < 6; i += 1) colors.push(tint.r, tint.g, tint.b)
++    }
+   }
+   const geometry = new THREE.BufferGeometry()
+   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
++  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+   return geometry
+ }
+ 
+-export async function createWorld(container, onStroke, getBrush, onModelError) {
++export async function createWorld(container, onStroke, getBrushRadius, onModelError) {
+   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true })
+   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65))
+   renderer.shadowMap.enabled = true
+@@ -695,7 +786,7 @@
+   let ghostId = null
+   let placement = null
+   const highlight = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({
+-    color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide,
++    vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide,
+   }))
+   scene.add(highlight)
+   const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, CAMERA.near, CAMERA.far)
+@@ -713,6 +804,7 @@
+   const hitProp = new THREE.Vector3()
+   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0))
+   let cells = []
++  let surface
+   let mode = 'house'
+   let orbitMode = false
+   let photoMode = false
+@@ -733,7 +825,7 @@
+     const x = Math.round(target.x / size + (width - 1) / 2)
+     const z = Math.round(target.z / size + (depth - 1) / 2)
+     const level = neighbor(cells, x, z)?.level
+-    target.y = level === undefined ? heights[1] : (level ? heights[level] : WATER_LEVEL)
++    target.y = level === undefined ? heights[1] : surface.heightAt(target.x, target.z)
+   }
+ 
+   function setView() {
+@@ -765,7 +857,12 @@
+ 
+   function updateProps() {
+     for (const [index, entry] of renderedProps) {
+-      if (cells[index].prop === entry.saved && cells[index].level === entry.level) continue
++      if (cells[index].prop === entry.saved) {
++        configureProp(entry.object, entry.saved, index, cells[index].level, surface)
++        entry.object.updateMatrix()
++        entry.bounds.copy(entry.localBounds).applyMatrix4(entry.object.matrix)
++        continue
++      }
+       props.remove(entry.object)
+       renderedProps.delete(index)
+     }
+@@ -778,13 +875,14 @@
+         return
+       }
+       const object = clone(model.normalized)
+-      configureProp(object, saved, index, cell.level)
++      configureProp(object, saved, index, cell.level, surface)
+       props.add(object)
+       object.updateMatrix()
+       const { x, y, z } = model.size
+       const bounds = new THREE.Box3(new THREE.Vector3(-x / 2, 0, -z / 2), new THREE.Vector3(x / 2, y, z / 2))
++      const localBounds = bounds.clone()
+       bounds.applyMatrix4(object.matrix)
+-      renderedProps.set(index, { saved, level: cell.level, object, bounds })
++      renderedProps.set(index, { saved, object, bounds, localBounds })
+     })
+     renderer.shadowMap.needsUpdate = true
+   }
+@@ -819,7 +917,7 @@
+     const item = mode === 'model' && placement ? catalogById.get(placement.id) : null
+     const target = item && index !== undefined ? modelPlacement(cells, index, placement) : null
+     const invalid = Boolean(target?.issue)
+-    const preview = target?.indices ?? indices
++    const preview = target?.indices ?? (isTerrainTool(mode) ? terrainBrush(indices, getBrushRadius()) : indices)
+     const model = item && propModels.get(item.id)
+     if ((model ? item.id : null) !== ghostId) {
+       if (ghost) scene.remove(ghost)
+@@ -836,14 +934,12 @@
+     }
+     if (ghost) {
+       ghost.visible = index !== undefined && !invalid && !orbitMode && !photoMode
+-      if (ghost.visible) configureProp(ghost, placement, index, cells[index].level)
++      if (ghost.visible) configureProp(ghost, placement, index, cells[index].level, surface)
+     }
+     highlight.visible = Boolean(cells.length && preview.length && !orbitMode && !photoMode)
+     if (!highlight.visible) return
+     highlight.geometry.dispose()
+-    highlight.geometry = previewGeometry(preview, cells)
+-    const selectedColor = mode === 'erase' || mode === 'lower' || invalid ? 0xe99a77 : 0xe3f7a9
+-    highlight.material.color.setHex(selectedColor)
++    highlight.geometry = previewGeometry(preview, cells, surface, mode, invalid)
+   }
+ 
+   function pick(event) {
+@@ -851,20 +947,17 @@
+     const rect = container.getBoundingClientRect()
+     pointer.set((event.clientX - rect.left) * 2 / rect.width - 1, 1 - (event.clientY - rect.top) * 2 / rect.height)
+     raycaster.setFromCamera(pointer, camera)
+-    let nearest = Infinity
+-    let selected = null
+-    for (let level = heights.length - 1; level >= 0; level -= 1) {
+-      plane.constant = -(level ? heights[level] : WATER_LEVEL)
+-      if (!raycaster.ray.intersectPlane(plane, hit)) continue
++    const [land] = raycaster.intersectObject(terrain, false)
++    let nearest = land ? land.distance ** 2 : Infinity
++    let selected = land ? surface.owners[land.faceIndex] : null
++    plane.constant = -WATER_LEVEL
++    if (raycaster.ray.intersectPlane(plane, hit)) {
+       const x = Math.round(hit.x / size + (width - 1) / 2)
+       const z = Math.round(hit.z / size + (depth - 1) / 2)
+-      if (!inBounds(x, z)) continue
+-      const index = indexOf(x, z)
+-      if (cells[index].level !== level) continue
+-      const dist = raycaster.ray.origin.distanceToSquared(hit)
+-      if (dist < nearest) {
+-        nearest = dist
+-        selected = index
++      const distance = raycaster.ray.origin.distanceToSquared(hit)
++      if (distance < nearest && inBounds(x, z) && !cells[indexOf(x, z)].level) {
++        selected = indexOf(x, z)
++        nearest = distance
+       }
+     }
+     if (mode === 'erase') {
+@@ -894,12 +987,13 @@
+   container.addEventListener('contextmenu', event => event.preventDefault())
+   container.addEventListener('pointerdown', event => {
+     if (gesture || event.button > 2) return
+-    const action = event.shiftKey || event.button === 1 ? 'pan'
++    const slope = event.shiftKey && event.button === 0 && !event.altKey && !orbitMode && !photoMode && isTerrainTool(mode)
++    const action = (event.shiftKey && !slope) || event.button === 1 ? 'pan'
+       : event.altKey || event.button === 2 || orbitMode || photoMode ? 'orbit' : 'draw'
+-    const index = pick(event)
++    const index = action === 'draw' ? pick(event) : null
+     if (action === 'draw' && index === null) return
+     container.setPointerCapture(event.pointerId)
+-    gesture = { action, id: event.pointerId, x: event.clientX, y: event.clientY, start: index, last: index, indices: index === null ? [] : [index] }
++    gesture = { action, slope, id: event.pointerId, x: event.clientX, y: event.clientY, start: index, last: index, indices: index === null ? [] : [index] }
+     if (action === 'draw') {
+       container.focus({ preventScroll: true })
+       focused = index
+@@ -931,10 +1025,10 @@
+     } else {
+       const index = pick(event)
+       if (index === null || index === gesture.last) return
+-      const brush = getBrush()
+-      gesture.indices = brush === 'model' ? [index] : brush === 'house'
+-        ? area(gesture.start, index)
+-        : [...gesture.indices, ...strokeLine(gesture.last, index).slice(1)]
++      if (mode === 'model') gesture.indices = [index]
++      else if (mode === 'house') gesture.indices = area(gesture.start, index)
++      else if (isTerrainTool(mode)) gesture.indices.push(index)
++      else gesture.indices.push(...strokeLine(gesture.last, index).slice(1))
+       gesture.last = index
+       focused = index
+       updateHighlight()
+@@ -946,7 +1040,7 @@
+     const current = gesture
+     gesture = null
+     container.classList.remove('moving')
+-    if (commit && current.action === 'draw') onStroke(current.indices)
++    if (commit && current.action === 'draw') onStroke(current.indices, current.slope)
+     updateHighlight()
+   }
+   container.addEventListener('pointerup', event => endPointer(event, true))
+@@ -962,7 +1056,7 @@
+     event.preventDefault()
+     const index = focused ?? indexOf(Math.floor(width / 2), Math.floor(depth / 2))
+     const [x, z] = coord(index)
+-    if (event.key === 'Enter' || event.key === ' ') onStroke([index])
++    if (event.key === 'Enter' || event.key === ' ') onStroke([index], event.shiftKey && isTerrainTool(mode))
+     if (event.key === 'ArrowUp') select(indexOf(x, Math.max(0, z - 1)))
+     if (event.key === 'ArrowDown') select(indexOf(x, Math.min(depth - 1, z + 1)))
+     if (event.key === 'ArrowLeft') select(indexOf(Math.max(0, x - 1), z))
+@@ -978,15 +1072,22 @@
+ 
+   return {
+     setCells(next) {
++      const changed = !surface || next.some((cell, index) => {
++        const old = cells[index]
++        return cell.level !== old.level || cell.slope !== old.slope || cell.slopeEdge !== old.slopeEdge
++      })
+       cells = next
+-      updateTargetHeight()
+-      setView()
+-      terrain.geometry.dispose()
+-      terrain.geometry = landscape(cells)
+-      cells.forEach((cell, index) => { pixels[index] = cell.level ? 255 : 0 })
+-      landTexture.needsUpdate = true
++      if (changed) {
++        surface = createTerrain(cells)
++        terrain.geometry.dispose()
++        terrain.geometry = landscape(surface)
++        cells.forEach((cell, index) => { pixels[index] = cell.level ? 255 : 0 })
++        landTexture.needsUpdate = true
++        updateTargetHeight()
++        setView()
++      }
+       replaceContents(structures)
+-      fillScene(structures, models, cells, wind)
++      fillScene(structures, models, cells, wind, surface)
+       updateProps()
+       updateHighlight()
+     },
+diff -ruN a/test/terrain.test.mjs b/test/terrain.test.mjs
+--- a/test/terrain.test.mjs	1970-01-01 08:00:00
++++ b/test/terrain.test.mjs	2026-11-30 10:47:21
+@@ -0,0 +1,124 @@
++import assert from 'node:assert/strict'
++import test from 'node:test'
++import {
++  cellAcross, depth, indexOf, needsStairs, newIsland, paint, position, restore, slopeAcross, terrainBrush,
++  terrainTouchesStructure, width,
++} from '../src/rules.mjs'
++import { LEVEL_HEIGHTS, TERRAIN } from '../src/scale.mjs'
++import { createTerrain } from '../src/terrain.mjs'
++
++const flat = level => Array.from({ length: width * depth }, () => ({ level }))
++const point = indexOf(36, 32)
++
++function raiseRamp(cells = flat(1)) {
++  const selection = terrainBrush([point, point + 1, point + 2], TERRAIN.defaultBrushRadius)
++  return { selection, next: paint(cells, 'raise', selection, { slope: true }) }
++}
++
++test('the rendered island keeps each land cell centre at its saved elevation', () => {
++  const cells = newIsland()
++  const terrain = createTerrain(cells)
++  cells.forEach(({ level }, index) => {
++    if (!level) return
++    assert.ok(terrain.topFaces[index])
++    assert.ok(Math.abs(terrain.heightAt(...position(index % width, Math.floor(index / width))) - LEVEL_HEIGHTS[level]) <= 0.02)
++  })
++  assert.deepEqual(createTerrain(cells).points, terrain.points)
++})
++
++test('a Shift raise creates continuous eight-metre ramps inside the brush', () => {
++  const original = flat(1)
++  const { selection, next } = raiseRamp(original)
++  const selected = new Set(selection)
++  const terrain = createTerrain(next)
++  const lower = next.flatMap((cell, index) => cell.slope && cell.level === 1 ? [index] : [])
++  assert.ok(lower.length > 0)
++  for (const index of lower) {
++    const upper = cellAcross(index, next[index].slopeEdge)
++    assert.equal(slopeAcross(next, index), upper)
++    assert.equal(next[upper].slope, true)
++    assert.equal(next[upper].level, 2)
++    const { x, z, dx, dz } = terrain.ramps[index]
++    let previous = LEVEL_HEIGHTS[1]
++    for (let offset = -TERRAIN.slopeLength / 2; offset <= TERRAIN.slopeLength / 2; offset += TERRAIN.meshStep) {
++      const y = terrain.heightAt(x + offset * dx, z + offset * dz)
++      assert.ok(y >= previous && y - previous <= 0.8, `${previous} → ${y}`)
++      previous = y
++    }
++    assert.equal(previous, LEVEL_HEIGHTS[2])
++  }
++  next.forEach((cell, index) => {
++    if (!selected.has(index)) assert.equal(cell, original[index])
++  })
++})
++
++test('Shift rounds an existing ledge without raising either terrace again', () => {
++  const cells = flat(1).map((cell, index) => index % width > point % width ? { level: 2 } : cell)
++  const next = paint(cells, 'raise', terrainBrush([point], TERRAIN.defaultBrushRadius), { slope: true })
++  assert.deepEqual(next.map(cell => cell.level), cells.map(cell => cell.level))
++  const partner = slopeAcross(next, point)
++  assert.equal(partner, point + 1)
++  assert.equal(paint(next, 'raise', [point]), next)
++})
++
++test('a Shift lower joins the two levels and both cells survive save and restore', () => {
++  const cells = flat(2)
++  const next = paint(cells, 'lower', terrainBrush([point], TERRAIN.defaultBrushRadius), { slope: true })
++  assert.ok(next.some((cell, index) => cell.level === 1 && slopeAcross(next, index) >= 0))
++  assert.deepEqual(restore(JSON.stringify({ cells: next, hour: 12 })).cells, next)
++})
++
++test('the 4, 8 and 16 metre brushes cover a horizontal stroke and its round ends', () => {
++  const cells = flat(1)
++  for (const [radius, expected] of TERRAIN.brushRadii.map((radius, i) => [radius, [14, 28, 76][i]])) {
++    const selection = terrainBrush([point, point + 3], radius)
++    const next = paint(cells, 'raise', selection)
++    assert.equal(next.filter(cell => cell.level === 2).length, expected)
++    assert.ok(selection.includes(point + 1))
++    assert.ok(selection.includes(point + 2))
++  }
++})
++
++test('a normal stroke retains the previous levels, objects and stored cell shape', () => {
++  const cells = flat(1)
++  cells[point] = { level: 1, kind: 'house', variant: 1, roof: 'jade' }
++  cells[point + 1] = { level: 0, kind: 'path', style: 'stone', axis: 'x' }
++  cells[point + 2] = { level: 3, kind: 'tree' }
++  const expected = [...cells]
++  expected[point] = { ...cells[point], level: 2 }
++  expected[point + 1] = { ...cells[point + 1], level: 1 }
++  const next = paint(cells, 'raise', [point, point + 1, point + 2, point])
++  assert.deepEqual(next, expected)
++  assert.equal(terrainTouchesStructure(cells, next), true)
++  assert.equal(terrainTouchesStructure(cells, paint(cells, 'raise', [point + 3])), false)
++  assert.deepEqual(paint(cells, 'lower', [point])[point], { level: 0 })
++})
++
++test('restore keeps a true slope flag and strips malformed slope values', () => {
++  const cells = flat(1)
++  cells[point] = { level: 1, slope: true }
++  cells[point + 1] = { level: 1, slope: 'true', slopeEdge: 2 }
++  cells[point + 2] = { level: 1, slope: true, slopeEdge: 'east' }
++  const saved = restore(JSON.stringify({ cells, hour: 12 }))
++  assert.deepEqual(saved.cells.slice(point, point + 3), [
++    { level: 1, slope: true }, { level: 1 }, { level: 1, slope: true },
++  ])
++})
++
++test('construction cannot occupy a ramp, and its low to high path requires no stairs', () => {
++  const { next } = raiseRamp()
++  const lower = next.findIndex(cell => cell.slope && cell.level === 1)
++  const upper = slopeAcross(next, lower)
++  for (const tool of ['house', 'wall', 'tower']) {
++    assert.equal(paint(next, tool, [lower, upper], { height: 1, roof: 'jade' }), next)
++  }
++  const road = paint(next, 'path', [lower, upper], { path: 'stone' })
++  assert.equal(road[lower].kind, 'path')
++  assert.equal(road[upper].kind, 'path')
++  assert.equal(slopeAcross(road, lower), upper)
++  assert.equal(needsStairs(road, lower, upper), false)
++  const noRamp = road.map(({ slope, slopeEdge, ...cell }) => cell)
++  assert.equal(needsStairs(noRamp, lower, upper), true)
++  const erased = paint(road, 'erase', [lower, upper])
++  assert.equal(slopeAcross(erased, lower), upper)
++})

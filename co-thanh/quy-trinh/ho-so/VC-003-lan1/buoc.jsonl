@@ -1,0 +1,29 @@
+{"s":null,"loai":"lenh","lenh":"git status --short && rg --files -g 'AGENTS.md' -g 'README.md' -g 'YEU-CAU-v2.md' -g 'src/**' -g 'quy-trinh/**' -g 'test/**' && rg -n '\"'^#{1,5} .*([27]'\"\\\\.[126])' YEU-CAU-v2.md","ma":0}
+{"s":null,"loai":"lenh","lenh":"cat src/rules.mjs src/main.js build.mjs","ma":0}
+{"s":null,"loai":"lenh","lenh":"cat src/world.js","ma":0}
+{"s":null,"loai":"lenh","lenh":"cat README.md quy-trinh/ve/VC-003.md; sed -n '50,145p;255,290p' YEU-CAU-v2.md; rg --files --hidden -g AGENTS.md -g '\"'!quy-trinh/snap/**'\"'; ls -la","ma":0}
+{"s":null,"loai":"lenh","lenh":"sed -n '1,325p' src/world.js","ma":0}
+{"s":null,"loai":"lenh","lenh":"cat src/rules.mjs; rg -n 'storageKey|zoom|orbit' src/main.js; cat build.mjs; cat quy-trinh/QUY-TRINH.md | head -75","ma":0}
+{"s":null,"loai":"lenh","lenh":"/bin/zsh -lc \"sed -n '326,605p' src/world.js; for f in ../AGENTS.md ../../AGENTS.md; do if test -f \\\"\"'$f\"; then cat \"$f\"; fi; done; ls ../sortie/node_modules/{three,esbuild} -d; node -v'","ma":0}
+{"s":null,"loai":"lenh","lenh":"/bin/zsh -lc \"sed -n '57,135p' src/world.js","ma":0}
+{"s":null,"loai":"lenh","lenh":"/bin/zsh -lc \"python3 - <<'PY'","ma":0}
+{"s":null,"loai":"lenh","lenh":"cat ../sortie/node_modules/three/src/renderers/shaders/ShaderChunk/fog_fragment.glsl.js; rg -n -C 4 'fogColor' ../sortie/node_modules/three/src/renderers/webgl/WebGLMaterials.js; rg -n '0\\\\.0|\\\\b(19|17|1\\\\.7)\\\\b' src/main.js | tail -20; command -v node; rg --files /opt/homebrew/Cellar -g node | head","ma":0}
+{"s":null,"loai":"lenh","lenh":"/bin/zsh -lc \"cat > src/scale.mjs <<'EOF'","ma":0}
+{"s":null,"loai":"lenh","lenh":"/bin/zsh -lc \"python3 - <<'PY'","ma":0}
+{"s":null,"loai":"lenh","lenh":"/bin/zsh -lc \"python3 - <<'PY'","ma":0}
+{"s":null,"loai":"lenh","lenh":"diff -u quy-trinh/snap/VC-003-lan1/src/main.js src/main.js; rg -n 'function createWater|function updateShadow|function tick|setCells|setHour|resetView' src/world.js; ls -l /opt/homebrew/opt/node*/bin/node; command -v bun; command -v deno","ma":0}
+{"s":null,"loai":"lenh","lenh":"node --test co-thanh/test/","ma":0}
+{"s":null,"loai":"lenh","lenh":"node co-thanh/build.mjs","ma":0}
+{"s":null,"loai":"lenh","lenh":"sed -n '530,600p;665,780p;925,1000p' src/world.js; ls -l ../sortie/node_modules/@esbuild/darwin-arm64/bin/esbuild; rg -n 'getUnlitUniformColorSpace' ../sortie/node_modules/three/src/renderers/webgl/WebGLBackground.js; rg -n 'src/|test/' .gitignore","ma":0}
+{"s":null,"loai":"lenh","lenh":"deno --version && deno test --no-lock test/scale.test.mjs","ma":0}
+{"s":null,"loai":"lenh","lenh":"deno run --no-lock --allow-read --allow-write=co-thanh/dist --allow-env --allow-run co-thanh/build.mjs","ma":0}
+{"s":null,"loai":"lenh","lenh":"ls -d ~/.nvm/versions/node/*/bin/node ~/.volta/tools/image/node/*/bin/node ~/.local/share/mise/installs/node/*/bin/node ~/.local/share/fnm/node-versions/*/installation/bin/node 2>/dev/null","ma":0}
+{"s":null,"loai":"lenh","lenh":"rg -n 'fog_vertex' ../sortie/node_modules/three/src/renderers/shaders/ShaderChunk/fog_vertex.glsl.js; diff -qr quy-trinh/snap/VC-003-lan1/src src; ls -lh dist/index.html","ma":0}
+{"s":null,"loai":"lenh","lenh":"NODE_OPTIONS='--use-bundled-ca --no-use-system-ca' node --test co-thanh/test/","ma":0}
+{"s":null,"loai":"lenh","lenh":"/bin/zsh -lc \"NODE_OPTIONS='--use-bundled-ca --no-use-system-ca' node --input-type=module <<'JS'","ma":0}
+{"s":null,"loai":"lenh","lenh":"NODE_OPTIONS='--use-bundled-ca --no-use-system-ca' node --test 'co-thanh/test/*.test.mjs'","ma":0}
+{"s":null,"loai":"lenh","lenh":"NODE_OPTIONS='--use-bundled-ca --no-use-system-ca' node co-thanh/build.mjs","ma":0}
+{"s":null,"loai":"lenh","lenh":"/bin/zsh -lc \"python3 - <<'PY'","ma":0}
+{"s":null,"loai":"lenh","lenh":"diff -qr quy-trinh/snap/VC-003-lan1/src src; rg --files test; ls -l build.mjs; rg -n 'RULE|WAGON_MODEL|PROP_ANCHOR' src/scale.mjs src/world.js","ma":0}
+{"s":null,"loai":"lenh","lenh":"NODE_OPTIONS='--use-bundled-ca --no-use-system-ca' node co-thanh/build.mjs","ma":0}
+{"s":null,"loai":"lenh","lenh":"NODE_OPTIONS='--use-bundled-ca --no-use-system-ca' node --test 'co-thanh/test/*.test.mjs'","ma":0}

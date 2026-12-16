@@ -1,0 +1,58 @@
+VÉ VC-004 (lượt 1)
+
+# VC-004 · Kích thước thật cho kho mô hình
+
+## Mục tiêu
+Mọi mẫu trong Kho mô hình hiện ra đúng kích thước ngoài đời (bước 2 trong YEU-CAU-v2 mục 7.1, đặc tả ở mục 2.3). Ví dụ: người cao 1,7 m, ngựa cao 1,55 m tới vai, cổng thành rộng vài chục mét, lâu thuyền dài 30–40 m.
+
+## Đọc trước
+- `YEU-CAU-v2.md`: mục 2.2 (bảng kích thước) và 2.3 (mô hình GLB).
+- `src/catalog.mjs`, `src/world.js` (hàm đặt mô hình, quanh dòng 110–120), `src/main.js` (bộ chọn cỡ `model-scale`), `src/rules.mjs` (`paint`, `restore`), `build.mjs`.
+
+## Việc cần làm
+1. **Đo mô hình.** Viết `tools/do-glb.mjs` (Node, không thêm thư viện; được dùng `three` trong `../sortie/node_modules` như `build.mjs`):
+   - Đọc từng GLB trong catalog, tính khung bao có tính cả transform của node.
+   - Ghi ra `tools/kich-thuoc-glb.json`: `{ id: { x, y, z } }`, theo đơn vị gốc của file.
+   - Mục `thanh-tri-trung-hoa` lấy GLB nhúng trong `citadel/preview-assets/scene.js`, giống cách `build.mjs` đang làm.
+2. **Khai báo kích thước thật.** Mỗi mục trong `catalog.mjs` có thêm:
+   - `real: { w, d, h }` tính bằng mét (rộng theo X, sâu theo Z, cao theo Y, ở hướng xoay 0).
+   - `fit: 'w' | 'd' | 'h'`: cạnh dùng để khớp tỉ lệ. Chọn cạnh đáng tin nhất cho từng mẫu: chiều cao cho người, cây, tháp, cột cờ; chiều dài cho thuyền, xe, tường; chiều rộng cho cổng.
+   - Lấy số theo bảng 2.2 khi có. Mẫu nào không có trong bảng thì ước lượng theo hiện vật thật và ghi chú nguồn ngắn ngay trên dòng đó, ví dụ `// đỉnh tháp hiệu thời Hán khoảng 12 m`.
+   - Hai cạnh còn lại suy từ tỉ lệ khung bao của GLB, để mô hình không bị bóp méo.
+   - `span` và `height` cũ bỏ đi, hoặc chỉ dùng làm phương án dự phòng khi thiếu `real`. Ghi rõ đã chọn cách nào.
+3. **Scale đồng đều.** Hàm đặt mô hình trong `world.js` scale đều cả ba trục theo `real[fit] / kichThuocGLB[fit]`. Không scale riêng từng trục, trừ mục khai báo `stretch: true` (hiện chưa mục nào cần). Kích thước khung bao cho runtime lấy từ dữ liệu sinh ở bước 1 (nhúng vào bundle) hoặc đo lúc tải mô hình; chọn một cách và ghi lý do.
+4. **Bộ chọn cỡ.**
+   - Bỏ bộ chọn cỡ 50–150% với công trình, vũ khí, xe và thuyền.
+   - Chỉ mục có `vary` (cây, đá, núi; khai báo `vary: 0.2`) mới được chọn cỡ, trong khoảng ±20%.
+   - Bản lưu cũ có `prop.scale` vẫn mở được: bỏ qua giá trị đó với mục không có `vary`.
+5. **Chiếm ô theo kích thước thật.** Mô hình lớn hơn một ô 4 m phải chiếm đủ các ô dưới chân:
+   - Tính các ô nằm trong khung chân (có tính hướng xoay R).
+   - Không cho đặt nếu một trong các ô đó là nước (với mẫu trên đất), là đất (với mẫu trên nước), hoặc đã có mô hình hay công trình khác. Ô đỏ khi xem trước đã có sẵn trong `world.js`; dùng lại.
+   - Tẩy một ô bất kỳ trong khung chân thì xóa cả mô hình.
+   - Hoàn tác và làm lại vẫn đúng.
+6. **Test** trong `test/`, chạy bằng `node --test 'co-thanh/test/*.test.mjs'`:
+   - Mọi mục trong catalog (trừ `hidden`) có `real` với ba số dương và có `fit`.
+   - Với mọi mục, kích thước sau khi scale lệch không quá 2% so với `real[fit]`. Hai cạnh còn lại khớp tỉ lệ GLB.
+   - Năm mốc kiểm tra cụ thể nằm trong khoảng cho phép:
+     - Chiến mã bọc giáp: cao tới vai 1,4–1,7 m, hoặc cao tổng 2,0–2,6 m nếu tính cả đầu.
+     - Cổng thành: rộng ≥ 15 m.
+     - Lâu thuyền Nam Hán: dài 25–45 m.
+     - Kích: dài 2,2–3,2 m.
+     - Cây đa: cao 12–22 m.
+   - Hàm tính các ô bị chiếm trả đúng số ô cho mẫu 9 × 5 m ở hướng 0 và hướng 1 (xoay 90°).
+   - `restore()` với bản lưu có `prop.scale = 4` cho mẫu không có `vary` không làm sập game.
+
+## Ngoài phạm vi
+- Không đổi hình dạng mô hình. Không đổi công trình tự sinh (nhà, tường, tháp…). Không làm vùng màu.
+- Không thêm thư viện. Không commit. Không sửa gì ngoài `co-thanh/`.
+
+## Định dạng trả về
+Ba mục: **Đã thay đổi**, **Cách kiểm tra**, **Chưa chắc / cần PO quyết**. Kèm một bảng các mẫu có kích thước ước lượng mà bạn kém chắc chắn nhất (khoảng 10–15 mẫu), ghi số đã chọn và lý do. Dán nguyên output của test và build.
+
+## Tiêu chí nghiệm thu
+- [ ] Test và build đều qua.
+- [ ] Đặt chiến mã cạnh nhà 1 tầng: ngựa thấp hơn hiên nhà (3 m). Đặt cổng thành cạnh tường 10 m: cổng cao tương xứng với tường.
+- [ ] Đặt lâu thuyền trên nước: thuyền chiếm nhiều ô, không đặt được chồng lên đất.
+- [ ] Mẫu chiếm nhiều ô không đặt chồng lên mẫu khác. Tẩy một ô thì xóa cả mẫu. Hoàn tác và làm lại đúng.
+- [ ] Bộ chọn cỡ chỉ hiện với cây, đá, núi.
+- [ ] Không lỗi console. Vẫn đạt 60 fps headless khi đặt khoảng 20 mẫu lớn.

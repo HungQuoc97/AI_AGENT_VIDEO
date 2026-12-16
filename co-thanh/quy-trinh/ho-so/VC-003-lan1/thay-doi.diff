@@ -1,0 +1,1077 @@
+diff -ruN a/src/main.js b/src/main.js
+--- a/src/main.js	2026-11-30 09:40:47
++++ b/src/main.js	2026-11-30 10:07:06
+@@ -3,7 +3,7 @@
+ import { allowedSurface, catalog, catalogById, categories, defaultPlacement, scales } from './catalog.mjs'
+ 
+ const byId = id => document.getElementById(id)
+-const storageKey = 'van-canh-thanh-khe-v1'
++const storageKey = 'van-canh-v2'
+ const ids = Object.keys(tools)
+ const icons = {
+   house: '<path d="M2 11 12 4l10 7M5 10v10h14V10M10 20v-6h4v6"/>',
+diff -ruN a/src/rules.mjs b/src/rules.mjs
+--- a/src/rules.mjs	2026-11-30 09:40:47
++++ b/src/rules.mjs	2026-11-30 10:07:06
+@@ -1,9 +1,11 @@
+ import { allowedSurface, catalogById, scales } from './catalog.mjs'
+ 
+-export const width = 19
+-export const depth = 17
+-export const size = 1.7
+-export const heights = [0, 0.48, 1.68, 2.88]
++import { CELL, GRID_D, GRID_W, LEVEL_HEIGHTS } from './scale.mjs'
++
++export const width = GRID_W
++export const depth = GRID_D
++export const size = CELL
++export const heights = LEVEL_HEIGHTS
+ export const indexOf = (x, z) => z * width + x
+ export const coord = index => [index % width, Math.floor(index / width)]
+ export const inBounds = (x, z) => x >= 0 && z >= 0 && x < width && z < depth
+@@ -24,18 +26,29 @@
+ 
+ export function newIsland() {
+   const cells = []
++  const land = []
+   for (let z = 0; z < depth; z += 1) {
+     for (let x = 0; x < width; x += 1) {
+-      const oval = ((x - 9) / 8.4) ** 2 + ((z - 8) / 7.35) ** 2
+-      const shore = 0.98 + Math.sin(x * 1.51 + z * 0.42) * 0.09 + Math.cos(z * 1.42) * 0.06
+-      const inlet = z > 8 && x >= 6 && x <= (z > 11 ? 8 : 7)
+-      let level = oval < shore && !inlet ? 1 : 0
+-      if (level && ((x - 12) / 3.65) ** 2 + ((z - 5) / 2.6) ** 2 < 1) level = 2
++      const u = 2 * x / (width - 1) - 1
++      const v = 2 * z / (depth - 1) - 1
++      const oval = (u / 0.97) ** 2 + (v / 0.95) ** 2
++      const shore = 1 + 0.045 * Math.sin(u * 19 + v * 7) + 0.03 * Math.cos(v * 23 - u * 5)
++      const inlet = v > 0.25 && Math.abs(u + 0.24 + 0.08 * v) < 0.035 + (v - 0.25) * 0.19
++      const edge = x === 0 || x === width - 1 || z === 0 || z === depth - 1
++      const plateau = ((u - 0.32) / 0.32) ** 2 + ((v + 0.35) / 0.27) ** 2 < 1
++      const level = !edge && oval < shore && !inlet ? (plateau ? 2 : 1) : 0
++      if (level) land.push(cells.length)
+       cells.push({ level })
+     }
+   }
+-  for (const [x, z] of [[3, 9], [4, 6], [6, 4], [9, 4], [13, 5], [15, 5], [16, 8], [15, 11], [12, 13], [11, 12], [4, 11]]) {
+-    cells[indexOf(x, z)].kind = 'tree'
++
++  let seed = 0x56414e
++  for (let i = 0; i < Math.min(40, land.length); i += 1) {
++    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
++    const chosen = i + Math.floor(seed / 0x100000000 * (land.length - i))
++    const index = land[chosen]
++    land[chosen] = land[i]
++    cells[index].kind = 'tree'
+   }
+   return cells
+ }
+@@ -93,7 +106,7 @@
+         next[index] = { ...cell, prop: { ...prop } }
+       }
+     } else if (tool === 'raise' || tool === 'lower') {
+-      const level = Math.min(3, Math.max(0, cell.level + (tool === 'raise' ? 1 : -1)))
++      const level = Math.min(heights.length - 1, Math.max(0, cell.level + (tool === 'raise' ? 1 : -1)))
+       if (level === cell.level) continue
+       const { prop, ...terrain } = cell
+       next[index] = level ? { ...terrain, level } : { level }
+@@ -127,7 +140,7 @@
+   try {
+     const saved = JSON.parse(raw)
+     if (!Array.isArray(saved.cells) || saved.cells.length !== width * depth || !Number.isFinite(saved.hour)) return null
+-    if (saved.cells.some(cell => !cell || !Number.isInteger(cell.level) || cell.level < 0 || cell.level > 3
++    if (saved.cells.some(cell => !cell || !Number.isInteger(cell.level) || cell.level < 0 || cell.level >= heights.length
+       || (cell.kind !== undefined && !['house', 'wall', 'tower', 'path', 'tree', 'decor'].includes(cell.kind))
+       || (cell.kind && !cell.level && cell.kind !== 'path')
+       || (cell.variant !== undefined && ![1, 2, 3].includes(cell.variant))
+diff -ruN a/src/scale.mjs b/src/scale.mjs
+--- a/src/scale.mjs	1970-01-01 08:00:00
++++ b/src/scale.mjs	2026-11-30 10:07:06
+@@ -0,0 +1,123 @@
++export const CELL = 4
++export const GRID_W = 80
++export const GRID_D = 72
++export const MAP_WIDTH = GRID_W * CELL
++export const MAP_DEPTH = GRID_D * CELL
++export const LEVEL_HEIGHTS = Object.freeze([0, 1.2, 4.2, 7.2])
++// Hạ mặt nước một chút để tách mặt nước hiển thị khỏi mốc cao độ 0.
++export const WATER_LEVEL = -0.15
++
++// Kích thước chuẩn theo mục 2.2, tính bằng mét trừ số gian, số tầng và tỉ lệ.
++export const FORTIFICATION = {
++  brickWall: { height: 10, baseDepth: 12, topDepth: 8 },
++  rammedEarthWall: { height: 8, baseDepth: 14, topDepth: 6 },
++  outerParapet: { height: 1.9, merlonWidth: 1.5, gap: 0.6, loopholeWidth: 0.2, loopholeHeight: 0.4 },
++  innerParapet: { height: 1 },
++  bastion: { projection: 10, width: 12, spacing: [60, 80] },
++  cornerTower: { width: 14, depth: 14, heightAboveWall: [8, 10] },
++  gateArch: { width: 5, height: 6.5 }, // Chiều sâu bằng chiều dày tường tại cổng.
++  gatehouse: { baysWide: [3, 5], baysDeep: 2, floors: 2, heightAboveWall: 12 },
++  barbican: { width: 30, depth: 25 }, // Chiều cao theo loại tường chính.
++  moat: { width: 20, depth: 3, setback: 10 },
++  moatBridge: { width: 6 },
++  ramp: { width: 4, maxGrade: 1 / 4 },
++}
++
++export const BUILDING = {
++  singleStory: { bayWidth: CELL, depth: [6, 8], porchHeight: 3, ridgeHeight: 5.5 },
++  twoStory: { floorHeight: 3.2, ridgeHeight: 8.5 },
++  timberTower: { floorHeight: 3.5, maxFloors: 5 },
++  singleDoor: { width: 1, height: 2.1 },
++  doubleDoor: { width: 1.8, height: 2.4 },
++  smallWindow: { width: 0.9, height: 1 },
++  largeWindow: { width: 1.2, height: 1.2 },
++  windowSillHeight: 0.9,
++  doorFrameThickness: 0.10,
++  windowBarSection: 0.03,
++  wallThickness: 0.4,
++  roof: { overhang: [0.8, 1.2], cornerRise: [0.4, 0.8], upperScale: 0.85 },
++  column: { diameter: 0.4, plinthHeight: 0.5, spacing: CELL },
++  beam: { width: 0.3, height: 0.3 },
++  stairs: { riser: 0.16, tread: 0.30, railingHeight: 1.05 },
++}
++
++export const ROAD = { footpathWidth: 2, width: CELL, mainWidth: 6, paverSize: [0.3, 0.6], curbWidth: 0.2, rise: 0.08 }
++export const STONE_BRIDGE = { deckWidth: 5, span: [6, 10], riseAboveWater: [3, 4] }
++export const DECOR_HEIGHTS = { lantern: 0.6, jar: 0.8, vase: 0.55, barrel: 0.65, planter: 0.45, flag: 1.5 }
++export const HUMAN_HEIGHT = 1.7
++export const HORSE = { withersHeight: 1.55, length: 2.4 }
++export const CART = { length: [4, 5], width: 1.8 }
++export const TREBUCHET = { height: [8, 10], baseWidth: 5, baseDepth: 4 }
++export const TREE_HEIGHTS = { willow: [8, 12], bamboo: [6, 10], banyan: [15, 20], pine: [10, 15] }
++export const BOAT_LENGTHS = { light: [12, 15], tower: [30, 40] }
++export const POLEARM_LENGTH = [2.4, 3.0]
++
++export const CAMERA = {
++  near: 0.1, far: 2000, minDistance: 3, maxDistance: 600, defaultDistance: 580,
++  fov: 46, azimuth: 0.48, pitch: 0.74, minPitch: 0.12, maxPitch: 1.45,
++  walkEyeHeight: 1.6, orbitRateX: 0.007, orbitRateY: 0.006, panRate: 1,
++  wheelIn: 0.90, wheelOut: 1.11,
++}
++export const FOG = { near: 250, far: 900 }
++export const SHADOW = {
++  mapSize: 2048, minHalfExtent: 12, maxHalfExtent: 112, zoomFactor: 0.56,
++  lightDistance: 180, near: 0.5, far: 380, normalBias: 0.022,
++}
++export const SCATTER_LIMITS = { grass: 4800, rocks: 320 }
++
++export const TERRAIN = {
++  seabed: -0.65, cornerJitter: CELL * 0.12, cliffJitter: CELL * 0.06,
++  highlightLift: 0.065,
++}
++export const WATER = {
++  extent: 2 * (CAMERA.far + CAMERA.maxDistance + Math.max(MAP_WIDTH, MAP_DEPTH)),
++  shoreSampleDistance: 2.6, waveLengthFactor: 0.43, hazeStart: 180, hazeEnd: 500,
++}
++export const BACKGROUND_PEAKS = [
++  [-280, -250, 84], [-335, -190, 72], [-185, -320, 60], [235, -337, 102],
++  [295, -265, 84], [350, -140, 54], [-240, 225, 54], [265, 195, 48],
++]
++export const PEAK_BASE_HEIGHT = -4
++export const PROP_ANCHOR = { landLift: 0.008, waterSink: 0.05, minFallbackHeight: 1.5, minModelExtent: 0.001 }
++
++// Kích thước gốc của mẫu xe trong kho, trước khi áp span của catalog.
++export const WAGON_MODEL = {
++  wheel: [0.35, 0.35, 0.16],
++  wheelX: 0.9, wheelY: 0.35, axles: [-1.31, 1.59],
++  sideRail: { x: 0.78, y: 0.69, z: 0.14, size: [0.17, 0.20, 4] },
++  roof: { x: 0.54, y: 1.89, z: 0.15, size: [1.15, 0.13, 3.8] },
++  upright: { x: 0.78, y: 1.21, size: [0.13, 1.35, 0.15] },
++  spoke: { y: 0.35, size: [0.19, 0.53, 0.065] },
++  beam: { y: 1.16, z: -0.2, size: [0.24, 0.26, 4.08] },
++  tip: { y: 1.16, z: -2.30, size: [0.31, 0.31, 0.32] },
++}
++
++// TẠM VC-003 — Các số dưới đây đo trong hệ ô 1.7 của mẫu cũ.
++export const LEGACY_CELL = 1.7
++export const LEGACY = {
++  house: {
++    inset: 0.13, windowMaxY: 1.7, frame: [0.24, 0.29, 0.08],
++    window: [0.15, 0.19, 0.04], windowOffset: 0.045, chimneyY: 0.14,
++    chimney: [0.17, 0.32, 0.16], jarWidth: 0.23,
++    vineSpread: 0.17, vineStart: 0.08, vineStep: 0.075, leaf: [0.085, 0.067, 0.045],
++  },
++  drum: {
++    topRadius: 0.48, baseRadius: 0.54, height: 1.36, towerBase: 1.1, heightPerVariant: 0.48,
++    ledgeInset: 0.07, ledgeHeight: 0.15, crenelRadius: 0.43, crenelY: 0.065, crenel: [0.19, 0.2, 0.15],
++  },
++  wall: { postWidth: 0.31, height: 0.76, depth: 0.29, capY: 0.77, capHeight: 0.13, crenelY: 0.81, crenelWidth: 0.3, crenelDepth: 0.15 },
++  flowers: { spread: 0.3, minHeight: 0.10, heightRange: 0.12, step: 0.05, stem: 0.035, blossom: [0.10, 0.05, 0.10] },
++  lantern: { post: [0.06, 0.46, 0.06], lightY: 0.48, light: [0.17, 0.18, 0.17], roofY: 0.625, roof: [0.21, 0.14] },
++  stairs: { start: 0.41, step: 0.145, tread: 0.16, width: 0.8 },
++  path: { width: 0.77, lift: 0.024, centerHeight: 0.054, armStart: 0.57, armLength: 0.6, armHeight: 0.06,
++    paverOffset: 0.26, paverY: 0.055, paver: [0.12, 0.02, 0.24] },
++  bridge: { width: 1.85, maxHeight: 2.1, bankInset: 0.26,
++    pierY: 0.31, pierWidth: 0.76, pierHeight: 0.19, postY: 0.18, postOffset: 0.33, post: [0.11, 0.62, 0.11] },
++  tree: { minWidth: 1, widthRange: 0.7 },
++  decor: { towerLantern: 0.55, lanternX: 0.25, flowers: [[-0.32, 0.11], [-0.04, 0.26]], jar: [0.14, -0.35, 0.38] },
++  rock: { shift: 0.87, minSize: 0.13, sizeRange: 0.22, edgeOffset: 0.92, lift: 0.14 },
++  grass: { spread: 1.45, vertices: [
++    -0.045, 0, 0, 0.016, 0.22, 0, 0.046, 0, 0,
++    -0.013, 0, -0.045, -0.022, 0.16, 0.035, 0.016, 0, 0.043,
++  ] },
++}
+diff -ruN a/src/world.js b/src/world.js
+--- a/src/world.js	2026-11-30 09:40:47
++++ b/src/world.js	2026-11-30 10:07:06
+@@ -4,6 +4,10 @@
+ import { allowedSurface, catalogById, scales } from './catalog.mjs'
+ import { loadModelFile } from './model-loader.js'
+ import { adjacent, area, coord, depth, heights, inBounds, indexOf, position, size, strokeLine, width } from './rules.mjs'
++import {
++  BACKGROUND_PEAKS, CAMERA, FOG, LEGACY, LEGACY_CELL, MAP_DEPTH, MAP_WIDTH,
++  PEAK_BASE_HEIGHT, PROP_ANCHOR, SCATTER_LIMITS, SHADOW, TERRAIN, WAGON_MODEL, WATER, WATER_LEVEL,
++} from './scale.mjs'
+ import house from '../../polyfork-3kingdoms/rammed-earth-farmhouse-6432fc.glb'
+ import tower from '../../polyfork-3kingdoms/wall-watchtower-721547.glb'
+ import willow from '../../polyfork-3kingdoms/weeping-willow-55e38c.glb'
+@@ -18,7 +22,7 @@
+ }
+ const green = [0x9cab63, 0x9eab66, 0xa7b571, 0x939f5c, 0xa0aa60]
+ const cliffs = [0x8a7964, 0x9e896f, 0xb8a183, 0x776b58]
+-const oceanHeight = 0.06
++const legacyScale = size / LEGACY_CELL // TẠM VC-003
+ const tileCount = width * depth
+ const dummy = new THREE.Object3D()
+ const color = new THREE.Color()
+@@ -37,14 +41,11 @@
+ const flowerMat = mat(0xf6dcc1)
+ const windowMat = new THREE.MeshStandardMaterial({ color: 0x3d3329, emissive: 0xffaf4b, emissiveIntensity: 0.025 })
+ const unitBox = new THREE.BoxGeometry(1, 1, 1)
+-const lampRoof = new THREE.ConeGeometry(0.21, 0.14, 4)
++const lampRoof = new THREE.ConeGeometry(...LEGACY.lantern.roof, 4)
+ const rockGeometry = new THREE.DodecahedronGeometry(1, 0)
+ const rockMaterial = mat(0xc6b89c)
+ const grassGeo = new THREE.BufferGeometry()
+-grassGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+-  -0.045, 0, 0, 0.016, 0.22, 0, 0.046, 0, 0,
+-  -0.013, 0, -0.045, -0.022, 0.16, 0.035, 0.016, 0, 0.043,
+-], 3))
++grassGeo.setAttribute('position', new THREE.Float32BufferAttribute(LEGACY.grass.vertices, 3))
+ grassGeo.computeVertexNormals()
+ 
+ function modelAsset(group, widthWanted, depthWanted, heightFactor = 1) {
+@@ -89,30 +90,32 @@
+   const root = new THREE.Group()
+   const roof = mat(0x614c36)
+   const iron = mat(0x595c60)
+-  const wheel = new THREE.CylinderGeometry(0.35, 0.35, 0.16, 12)
++  const wagon = WAGON_MODEL
++  const { sideRail, upright, spoke, beam, tip } = wagon
++  const wheel = new THREE.CylinderGeometry(...wagon.wheel, 12)
+   for (const side of [-1, 1]) {
+-    block(root, woodMat, side * 0.78, 0.69, 0.14, 0.17, 0.20, 4)
+-    block(root, roof, side * 0.54, 1.89, 0.15, 1.15, 0.13, 3.8).rotation.z = -side * 0.38
+-    for (const z of [-1.31, 1.59]) {
+-      block(root, woodMat, side * 0.78, 1.21, z, 0.13, 1.35, 0.15)
+-      mesh(root, wheel, woodMat, side * 0.9, 0.35, z).rotation.z = Math.PI / 2
++    block(root, woodMat, side * sideRail.x, sideRail.y, sideRail.z, ...sideRail.size)
++    block(root, roof, side * wagon.roof.x, wagon.roof.y, wagon.roof.z, ...wagon.roof.size).rotation.z = -side * 0.38
++    for (const z of wagon.axles) {
++      block(root, woodMat, side * upright.x, upright.y, z, ...upright.size)
++      mesh(root, wheel, woodMat, side * wagon.wheelX, wagon.wheelY, z).rotation.z = Math.PI / 2
+       for (const angle of [0, Math.PI / 2]) {
+-        block(root, iron, side * 0.9, 0.35, z, 0.19, 0.53, 0.065).rotation.x = angle
++        block(root, iron, side * wagon.wheelX, spoke.y, z, ...spoke.size).rotation.x = angle
+       }
+     }
+   }
+-  block(root, woodMat, 0, 1.16, -0.2, 0.24, 0.26, 4.08)
+-  block(root, iron, 0, 1.16, -2.30, 0.31, 0.31, 0.32)
++  block(root, woodMat, 0, beam.y, beam.z, ...beam.size)
++  block(root, iron, 0, tip.y, tip.z, ...tip.size)
+   return root
+ }
+ 
+ function configureProp(object, model, placement, index, level) {
+   const item = catalogById.get(placement.id)
+   const [x, z] = position(...coord(index))
+-  const maxHeight = item.height ?? Math.max(1.5, item.span * 1.45)
+-  const scale = Math.min(item.span / Math.max(model.size.x, model.size.z, 0.001),
+-    maxHeight / Math.max(model.size.y, 0.001)) * scales[placement.scale]
+-  object.position.set(x, level ? heights[level] + 0.008 : oceanHeight - 0.05, z)
++  const maxHeight = item.height ?? Math.max(PROP_ANCHOR.minFallbackHeight, item.span * 1.45)
++  const scale = Math.min(item.span / Math.max(model.size.x, model.size.z, PROP_ANCHOR.minModelExtent),
++    maxHeight / Math.max(model.size.y, PROP_ANCHOR.minModelExtent)) * scales[placement.scale]
++  object.position.set(x, level ? heights[level] + PROP_ANCHOR.landLift : WATER_LEVEL - PROP_ANCHOR.waterSink, z)
+   object.rotation.y = placement.turn * Math.PI / 2
+   object.scale.setScalar(scale)
+ }
+@@ -157,8 +160,8 @@
+ function corner(x, z) {
+   const seed = x * 97 + z * 237
+   return [
+-    (x - width / 2) * size + (stableRandom(seed) - 0.5) * 0.25,
+-    (z - depth / 2) * size + (stableRandom(seed + 9) - 0.5) * 0.25,
++    (x - width / 2) * size + (stableRandom(seed) - 0.5) * TERRAIN.cornerJitter,
++    (z - depth / 2) * size + (stableRandom(seed + 9) - 0.5) * TERRAIN.cornerJitter,
+   ]
+ }
+ 
+@@ -186,7 +189,7 @@
+     adjacent.forEach(([dx, dz], i) => {
+       const below = neighbor(cells, x + dx, z + dz)?.level ?? 0
+       if (below >= cell.level) return
+-      const low = below ? heights[below] : -0.24
++      const low = below ? heights[below] : TERRAIN.seabed
+       const j = (i + 1) % 4
+       const [ax, az] = corners[i]
+       const [bx, bz] = corners[j]
+@@ -195,7 +198,7 @@
+       const footA = [ax + dx * slope, low, az + dz * slope]
+       const footB = [bx + dx * slope, low, bz + dz * slope]
+       const middleA = [ax + dx * slope * 0.38, mid, az + dz * slope * 0.38]
+-      const middleB = [bx + dx * slope * 0.38, mid - 0.11, bz + dz * slope * 0.38]
++      const middleB = [bx + dx * slope * 0.38, mid - TERRAIN.cliffJitter, bz + dz * slope * 0.38]
+       const rock = cliffs[Math.floor(stableRandom(index + i * 39) * cliffs.length)]
+       face(top[i], top[j], middleB, middleA, tint, rock)
+       face(middleA, middleB, footB, footA, rock, 0x7d705a)
+@@ -222,86 +225,97 @@
+       seeds.push([wx, wz, dx, dz, seed])
+     })
+   })
+-  const rocks = new THREE.InstancedMesh(rockGeometry, rockMaterial, seeds.length)
++  const count = Math.min(seeds.length, SCATTER_LIMITS.rocks)
++  if (!count) return
++  const rocks = new THREE.InstancedMesh(rockGeometry, rockMaterial, count)
+   rocks.castShadow = true
+   rocks.receiveShadow = true
+-  seeds.forEach(([wx, wz, dx, dz, seed], index) => {
+-    const shift = (stableRandom(seed + 3) - 0.5) * 0.87
+-    const scale = 0.13 + stableRandom(seed + 4) * 0.22
+-    dummy.position.set(wx + dx * 0.92 + dz * shift, 0.14, wz + dz * 0.92 + dx * shift)
++  const rock = LEGACY.rock
++  for (let index = 0; index < count; index += 1) {
++    const [wx, wz, dx, dz, seed] = seeds[Math.floor(index / count * seeds.length)]
++    // TẠM VC-003 — Giữ tỉ lệ đá cũ theo ô mới, neo vào mặt nước.
++    const shift = (stableRandom(seed + 3) - 0.5) * rock.shift * legacyScale
++    const scale = (rock.minSize + stableRandom(seed + 4) * rock.sizeRange) * legacyScale
++    const edge = rock.edgeOffset * legacyScale
++    dummy.position.set(wx + dx * edge + dz * shift, WATER_LEVEL + rock.lift * legacyScale, wz + dz * edge + dx * shift)
+     dummy.rotation.set(0.27, stableRandom(seed + 5) * Math.PI, 0.19)
+     dummy.scale.set(scale * 1.32, scale * 1.02, scale * 0.85)
+     dummy.updateMatrix()
+     rocks.setMatrixAt(index, dummy.matrix)
+     rocks.setColorAt(index, color.setHex(cliffs[Math.floor(stableRandom(seed + 8) * cliffs.length)]))
+-  })
++  }
+   parent.add(rocks)
+ }
+ 
+ function scatterGrass(parent, cells, hourUniform) {
+-  const count = cells.filter(cell => cell.level && (!cell.kind || cell.kind === 'tree')).length * 15
++  const plots = []
++  cells.forEach((cell, index) => {
++    if (cell.level && (!cell.kind || cell.kind === 'tree')) plots.push(index)
++  })
++  const count = Math.min(plots.length * 15, SCATTER_LIMITS.grass)
++  if (!count) return
+   const material = new THREE.MeshStandardMaterial({ color: 0xacbb72, side: THREE.DoubleSide, roughness: 1 })
++  // TẠM VC-003 — Giữ bước sóng gió của cỏ khi đổi tỉ lệ.
+   material.onBeforeCompile = shader => {
+     shader.uniforms.uWind = hourUniform
+     shader.vertexShader = 'uniform float uWind;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+-      float phase = instanceMatrix[3].x * 0.48 + instanceMatrix[3].z * 0.31;
++      float phase = (instanceMatrix[3].x * 0.48 + instanceMatrix[3].z * 0.31) / ${legacyScale.toFixed(6)};
+       transformed.x += sin(uWind * 2.1 + phase) * position.y * .24;`)
+   }
+   const grass = new THREE.InstancedMesh(grassGeo, material, count)
+-  let i = 0
+-  cells.forEach((cell, index) => {
+-    if (!cell.level || (cell.kind && cell.kind !== 'tree')) return
++  plots.forEach((index, plot) => {
+     const [x, z] = position(...coord(index))
+-    for (let j = 0; j < 15; j += 1) {
+-      const spread = index * 41 + j * 13
+-      dummy.position.set(x + (stableRandom(spread) - 0.5) * 1.45, heights[cell.level], z + (stableRandom(spread + 4) - 0.5) * 1.45)
+-      dummy.rotation.set(0, stableRandom(spread + 5) * Math.PI, 0)
+-      dummy.scale.setScalar(0.65 + stableRandom(spread + 7) * 0.75)
++    const start = Math.floor(plot / plots.length * count)
++    const end = Math.floor((plot + 1) / plots.length * count)
++    // TẠM VC-003 — Nhân kích thước và độ rải của cụm cỏ cũ.
++    const spread = LEGACY.grass.spread * legacyScale
++    for (let i = start; i < end; i += 1) {
++      const seed = index * 41 + (i - start) * 13
++      dummy.position.set(x + (stableRandom(seed) - 0.5) * spread, heights[cells[index].level], z + (stableRandom(seed + 4) - 0.5) * spread)
++      dummy.rotation.set(0, stableRandom(seed + 5) * Math.PI, 0)
++      dummy.scale.setScalar((0.65 + stableRandom(seed + 7) * 0.75) * legacyScale)
+       dummy.updateMatrix()
+       grass.setMatrixAt(i, dummy.matrix)
+-      grass.setColorAt(i, color.setHex(stableRandom(spread + 11) > 0.7 ? 0xeee2a1 : 0x869c67))
+-      i += 1
++      grass.setColorAt(i, color.setHex(stableRandom(seed + 11) > 0.7 ? 0xeee2a1 : 0x869c67))
+     }
+   })
+   grass.userData.disposableMaterial = true
+   parent.add(grass)
+ }
+ 
+-function structure(parent, models, name, spanX, spanZ, level, x, z, variant, roof) {
+-  const base = heights[level]
++function structure(parent, models, name, spanX, spanZ, variant, roof, seed = 0) {
++  const houseSize = LEGACY.house
+   const model = models[name + (roof ? '-' + roof : '')] ?? models[name]
+-  const shadowPad = name === 'house' ? 0.13 : 0
++  const shadowPad = name === 'house' ? houseSize.inset : 0
+   const heightFactor = 0.88 + (variant ?? 1) * 0.31
+-  const object = modelAsset(model, spanX - shadowPad, spanZ - shadowPad, heightFactor * Math.min(1, size / Math.max(spanX, 1)))
+-  if (name === 'house' && (spanX > size || spanZ > size)) {
++  const object = modelAsset(model, spanX - shadowPad, spanZ - shadowPad, heightFactor * Math.min(1, LEGACY_CELL / spanX))
++  if (name === 'house' && (spanX > LEGACY_CELL || spanZ > LEGACY_CELL)) {
+     object.scale.x = (spanX - shadowPad) / model.size.x
+     object.scale.z = (spanZ - shadowPad) / model.size.z
+   }
+-  object.position.set(x, base, z)
+   parent.add(object)
++  if (name !== 'house') return
+   const bounds = new THREE.Box3().setFromObject(object)
+-  if (name !== 'house') return object
+   const faceWidth = bounds.max.x - bounds.min.x
+   const faceDepth = bounds.max.z - bounds.min.z
+   const forward = faceDepth * 0.42
+-  const windowY = base + Math.min((bounds.max.y - base) * 0.38, 1.7)
+-  for (let step = -1; step <= 1; step += 2) {
+-    const nearX = x + step * faceWidth * 0.28
+-    block(parent, woodMat, nearX, windowY, z + forward, 0.24, 0.29, 0.08)
+-    block(parent, windowMat, nearX, windowY, z + forward + 0.045, 0.15, 0.19, 0.04)
++  const windowY = Math.min(bounds.max.y * 0.38, houseSize.windowMaxY)
++  for (const step of [-1, 1]) {
++    const nearX = step * faceWidth * 0.28
++    block(parent, woodMat, nearX, windowY, forward, ...houseSize.frame)
++    block(parent, windowMat, nearX, windowY, forward + houseSize.windowOffset, ...houseSize.window)
+   }
+-  block(parent, capMat, x + faceWidth * 0.25, bounds.max.y - 0.14, z - faceDepth * 0.18, 0.17, 0.32, 0.16)
+-  addFlowers(parent, x - faceWidth * 0.29, base, z + faceDepth * 0.52, Math.round(x * 13))
+-  const pot = modelAsset(models.jar, 0.23)
+-  pot.position.set(x + faceWidth * 0.29, base, z + faceDepth * 0.52)
++  block(parent, capMat, faceWidth * 0.25, bounds.max.y - houseSize.chimneyY, -faceDepth * 0.18, ...houseSize.chimney)
++  addFlowers(parent, -faceWidth * 0.29, 0, faceDepth * 0.52, seed)
++  const pot = modelAsset(models.jar, houseSize.jarWidth)
++  pot.position.set(faceWidth * 0.29, 0, faceDepth * 0.52)
+   parent.add(pot)
+   for (let i = 0; i < 7; i += 1) {
+-    const offset = stableRandom(i + Math.round(x * 12))
+-    const leaves = block(parent, leafMat, x - faceWidth * 0.39 + (offset - 0.5) * 0.17,
+-      base + 0.08 + (i * 0.075), z + faceDepth * 0.43, 0.085, 0.067, 0.045)
++    const offset = stableRandom(i + seed)
++    const leaves = block(parent, leafMat, -faceWidth * 0.39 + (offset - 0.5) * houseSize.vineSpread,
++      houseSize.vineStart + i * houseSize.vineStep, faceDepth * 0.43, ...houseSize.leaf)
+     leaves.rotation.z = offset + i
+   }
+-  return object
+ }
+ 
+ function houseBlocks(cells) {
+@@ -322,195 +336,257 @@
+     for (let row = z; row < endZ; row += 1) {
+       for (let col = x; col < endX; col += 1) seen.add(indexOf(col, row))
+     }
+-    blocks.push({ cell, spanX: (endX - x) * size, spanZ: (endZ - z) * size, mid: position((x + endX - 1) / 2, (z + endZ - 1) / 2) })
++    blocks.push({ cell, index, spanX: (endX - x) * LEGACY_CELL, spanZ: (endZ - z) * LEGACY_CELL, mid: position((x + endX - 1) / 2, (z + endZ - 1) / 2) }) // TẠM VC-003
+   })
+   return blocks
+ }
+ 
+-const drumGeometry = new THREE.CylinderGeometry(0.48, 0.54, 1, 12)
+-function roundTower(parent, x, y, z, height = 1.36) {
+-  const drum = mesh(parent, drumGeometry, wallMat, x, y + height / 2, z)
++const drumGeometry = new THREE.CylinderGeometry(LEGACY.drum.topRadius, LEGACY.drum.baseRadius, 1, 12)
++function roundTower(parent, height = LEGACY.drum.height) {
++  const tower = LEGACY.drum
++  const drum = mesh(parent, drumGeometry, wallMat, 0, height / 2, 0)
+   drum.scale.y = height
+-  const ledge = mesh(parent, drumGeometry, capMat, x, y + height - 0.07, z)
+-  ledge.scale.set(1.09, 0.15, 1.09)
++  const ledge = mesh(parent, drumGeometry, capMat, 0, height - tower.ledgeInset, 0)
++  ledge.scale.set(1.09, tower.ledgeHeight, 1.09)
+   for (let i = 0; i < 8; i += 1) {
+     const angle = i * Math.PI / 4
+-    const crenel = block(parent, wallMat, x + Math.sin(angle) * 0.43, y + height + 0.065,
+-      z + Math.cos(angle) * 0.43, 0.19, 0.2, 0.15)
++    const crenel = block(parent, wallMat, Math.sin(angle) * tower.crenelRadius, height + tower.crenelY,
++      Math.cos(angle) * tower.crenelRadius, ...tower.crenel)
+     crenel.rotation.y = angle
+   }
+ }
+ 
+-function wall(parent, cells, x, z, y) {
+-  const [wx, wz] = position(x, z)
++function wall(parent, cells, x, z) {
++  const section = LEGACY.wall
+   const directions = adjacent.filter(([dx, dz]) => {
+     const other = neighbor(cells, x + dx, z + dz)
+     return other?.kind === 'wall' || other?.kind === 'tower'
+   })
+   if (directions.length > 2 || (directions.length === 2 && directions[0][0] + directions[1][0] !== 0)) {
+-    roundTower(parent, wx, y, wz)
++    roundTower(parent)
+   } else {
+-    block(parent, wallMat, wx, y + 0.38, wz, 0.31, 0.76, 0.31)
+-    block(parent, capMat, wx, y + 0.77, wz, 0.29, 0.13, 0.29)
++    block(parent, wallMat, 0, section.height / 2, 0, section.postWidth, section.height, section.postWidth)
++    block(parent, capMat, 0, section.capY, 0, section.depth, section.capHeight, section.depth)
+   }
+   for (const [dx, dz] of directions.length ? directions : [[0, 1], [0, -1]]) {
+     if (neighbor(cells, x + dx, z + dz)?.level !== cells[indexOf(x, z)].level && directions.length) continue
+-    const run = size * 0.5
+-    block(parent, wallMat, wx + dx * run / 2, y + 0.38, wz + dz * run / 2, dx ? run : 0.29, 0.76, dz ? run : 0.29)
++    const run = LEGACY_CELL * 0.5
++    block(parent, wallMat, dx * run / 2, section.height / 2, dz * run / 2, dx ? run : section.depth, section.height, dz ? run : section.depth)
+     for (const step of [0.45, 0.88]) {
+-      block(parent, capMat, wx + dx * run * step, y + 0.81, wz + dz * run * step, dx ? 0.15 : 0.3, 0.15, dz ? 0.15 : 0.3)
++      block(parent, capMat, dx * run * step, section.crenelY, dz * run * step,
++        dx ? section.crenelDepth : section.crenelWidth, section.crenelDepth, dz ? section.crenelDepth : section.crenelWidth)
+     }
+   }
+ }
+ 
+ function addFlowers(parent, x, y, z, seed) {
++  const flower = LEGACY.flowers
+   for (let i = 0; i < 3; i += 1) {
+-    const dx = (stableRandom(seed + i * 9) - 0.5) * 0.3
+-    const height = 0.10 + stableRandom(seed + i * 9 + 5) * 0.12
+-    block(parent, leafMat, x + dx, y + height / 2, z + i * 0.05, 0.035, height, 0.035)
+-    const blossom = block(parent, flowerMat, x + dx, y + height, z + i * 0.05, 0.10, 0.05, 0.10)
++    const dx = (stableRandom(seed + i * 9) - 0.5) * flower.spread
++    const height = flower.minHeight + stableRandom(seed + i * 9 + 5) * flower.heightRange
++    block(parent, leafMat, x + dx, y + height / 2, z + i * flower.step, flower.stem, height, flower.stem)
++    const blossom = block(parent, flowerMat, x + dx, y + height, z + i * flower.step, ...flower.blossom)
+     blossom.rotation.y = 0.52 * i
+   }
+ }
+ 
+-function addLantern(parent, x, y, z) {
+-  block(parent, woodMat, x, y + 0.23, z, 0.06, 0.46, 0.06)
+-  block(parent, windowMat, x, y + 0.48, z, 0.17, 0.18, 0.17)
+-  mesh(parent, lampRoof, woodMat, x, y + 0.625, z).rotation.y = Math.PI / 4
++function addLantern(parent, x, z) {
++  const lamp = LEGACY.lantern
++  block(parent, woodMat, x, lamp.post[1] / 2, z, ...lamp.post)
++  block(parent, windowMat, x, lamp.lightY, z, ...lamp.light)
++  mesh(parent, lampRoof, woodMat, x, lamp.roofY, z).rotation.y = Math.PI / 4
+ }
+ 
+-function stairs(parent, x, z, dx, dz, low, high) {
++function stairs(parent, dx, dz, rise) {
++  const stair = LEGACY.stairs
+   const steps = 5
+   for (let i = 0; i < steps; i += 1) {
+-    const rise = (i + 1) * (high - low) / steps
+-    const offset = 0.41 + i * 0.145
+-    block(parent, stoneMat, x + dx * offset, low + rise / 2, z + dz * offset,
+-      dx ? 0.16 : 0.8, rise, dz ? 0.16 : 0.8)
++    const height = (i + 1) * rise / steps
++    const offset = stair.start + i * stair.step
++    block(parent, stoneMat, dx * offset, height / 2, dz * offset,
++      dx ? stair.tread : stair.width, height, dz ? stair.tread : stair.width)
+   }
+ }
+ 
+ function path(parent, cells, models, x, z, cell, bridged) {
+-  const [wx, wz] = position(x, z)
+-  const base = heights[cell.level]
+-  const directions = adjacent.filter(([dx, dz]) => neighbor(cells, x + dx, z + dz)?.kind === 'path')
++  const base = cell.level ? heights[cell.level] : WATER_LEVEL
+   if (!cell.level) {
+-    const index = indexOf(x, z)
+-    if (bridged.has(index)) return
+     const [sx, sz] = cell.axis === 'x' ? [1, 0] : [0, 1]
+     const start = neighbor(cells, x - sx, z - sz)
++    const bridge = LEGACY.bridge
+     const channel = []
+-    let offset = 0
+     let end = cell
+-    while (end?.kind === 'path' && !end.level) {
+-      channel.push(indexOf(x + offset * sx, z + offset * sz))
+-      offset += 1
+-      end = neighbor(cells, x + offset * sx, z + offset * sz)
++    if (start?.level && start.kind === 'path') {
++      while (end?.kind === 'path' && !end.level) {
++        const offset = channel.length
++        channel.push(indexOf(x + offset * sx, z + offset * sz))
++        end = neighbor(cells, x + (offset + 1) * sx, z + (offset + 1) * sz)
++      }
+     }
+-    if (start?.level && start.kind === 'path' && end?.level && end.kind === 'path') {
+-      const bx = wx + sx * (channel.length - 1) * size / 2
+-      const bz = wz + sz * (channel.length - 1) * size / 2
+-      const span = (channel.length + 0.91) * size
++    if (end?.level && end.kind === 'path') {
++      const center = (channel.length - 1) * LEGACY_CELL / 2
++      const span = (channel.length + 0.91) * LEGACY_CELL
+       const { size: bridgeSize } = models.bridge
+       const longX = bridgeSize.x >= bridgeSize.z
+-      const widthWanted = longX ? span : 1.85 * bridgeSize.z / bridgeSize.x
+-      const depthWanted = longX ? 1.85 * bridgeSize.x / bridgeSize.z : span
++      const widthWanted = longX ? span : bridge.width * bridgeSize.z / bridgeSize.x
++      const depthWanted = longX ? bridge.width * bridgeSize.x / bridgeSize.z : span
+       const object = modelAsset(models.bridge, widthWanted, depthWanted)
+-      object.scale.y = Math.min(2.1, span * 0.37) / bridgeSize.y
++      object.scale.y = Math.min(bridge.maxHeight, span * 0.37) / bridgeSize.y
+       object.rotation.y = Boolean(sx) === longX ? 0 : Math.PI / 2
+-      object.position.set(bx, Math.min(heights[start.level], heights[end.level]) - 0.26, bz)
++      // TẠM VC-003 — Đổi chênh cao thực về hệ cục bộ trước khi nhân tỉ lệ của nhóm.
++      const bankHeight = (Math.min(heights[start.level], heights[end.level]) - base) / legacyScale
++      object.position.set(sx * center, bankHeight - bridge.bankInset, sz * center)
+       parent.add(object)
+       for (const mark of channel) bridged.add(mark)
+     } else {
+-      block(parent, woodMat, wx, 0.31, wz, sx ? size : 0.76, 0.19, sz ? size : 0.76)
+-      for (const a of [-1, 1]) block(parent, woodMat, wx + (sz ? 0.33 * a : 0), 0.18, wz + (sx ? 0.33 * a : 0), 0.11, 0.62, 0.11)
++      block(parent, woodMat, 0, bridge.pierY, 0, sx ? LEGACY_CELL : bridge.pierWidth, bridge.pierHeight, sz ? LEGACY_CELL : bridge.pierWidth)
++      for (const a of [-1, 1]) {
++        block(parent, woodMat, sz * bridge.postOffset * a, bridge.postY, sx * bridge.postOffset * a, ...bridge.post)
++      }
+     }
+     return
+   }
++  const road = LEGACY.path
++  const directions = adjacent.filter(([dx, dz]) => neighbor(cells, x + dx, z + dz)?.kind === 'path')
+   const material = cell.style === 'stone' ? stoneMat : dirtMat
+-  block(parent, material, wx, base + 0.024, wz, 0.77, 0.054, 0.77)
++  block(parent, material, 0, road.lift, 0, road.width, road.centerHeight, road.width)
+   for (const [dx, dz] of directions.length ? directions : (cell.axis === 'x' ? [[1, 0], [-1, 0]] : [[0, 1], [0, -1]])) {
+     const other = neighbor(cells, x + dx, z + dz)
+-    block(parent, material, wx + dx * 0.57, base + 0.024, wz + dz * 0.57, dx ? 0.6 : 0.77, 0.06, dz ? 0.6 : 0.77)
+-    if (other?.kind === 'path' && other.level > cell.level) stairs(parent, wx, wz, dx, dz, base, heights[other.level])
++    block(parent, material, dx * road.armStart, road.lift, dz * road.armStart,
++      dx ? road.armLength : road.width, road.armHeight, dz ? road.armLength : road.width)
++    // TẠM VC-003 — Sau khi scale nhóm, bậc cuối chạm đúng cao độ tầng trên.
++    if (other?.kind === 'path' && other.level > cell.level) stairs(parent, dx, dz, (heights[other.level] - base) / legacyScale)
+   }
+   if (cell.style === 'stone') {
+-    for (const offset of [-0.26, 0, 0.26]) {
+-      block(parent, capMat, wx + offset, base + 0.055, wz, 0.12, 0.02, 0.24)
++    for (const offset of [-road.paverOffset, 0, road.paverOffset]) {
++      block(parent, capMat, offset, road.paverY, 0, ...road.paver)
+     }
+   }
+ }
+ 
++function plantTrees(parent, models, cells) {
++  const trees = { willow: [], bamboo: [] }
++  cells.forEach((cell, index) => {
++    if (cell.kind !== 'tree') return
++    const [x, z] = position(...coord(index))
++    const name = stableRandom(index) > 0.36 ? 'willow' : 'bamboo'
++    const { size: modelSize } = models[name]
++    const width = LEGACY.tree.minWidth + stableRandom(index + 6) * LEGACY.tree.widthRange
++    dummy.position.set(x, heights[cell.level], z)
++    dummy.rotation.set(0, stableRandom(index + 5) * Math.PI * 2, 0)
++    dummy.scale.setScalar(width * legacyScale / Math.max(modelSize.x, modelSize.z)) // TẠM VC-003
++    dummy.updateMatrix()
++    trees[name].push(dummy.matrix.clone())
++  })
++  const matrix = new THREE.Matrix4()
++  for (const [name, transforms] of Object.entries(trees)) {
++    if (!transforms.length) continue
++    const model = models[name].normalized
++    model.updateMatrixWorld(true)
++    model.traverse(object => {
++      if (!object.isMesh) return
++      const instances = new THREE.InstancedMesh(object.geometry, object.material, transforms.length)
++      instances.castShadow = object.castShadow
++      instances.receiveShadow = object.receiveShadow
++      transforms.forEach((transform, index) => {
++        instances.setMatrixAt(index, matrix.multiplyMatrices(transform, object.matrixWorld))
++      })
++      parent.add(instances)
++    })
++  }
++}
++
++function addLegacyGroup(parent, group, x, y, z) {
++  // TẠM VC-003 — Nhân hình học gốc theo ô, giữ mốc nền ở cao độ thực.
++  group.position.set(x, y, z)
++  group.scale.setScalar(legacyScale)
++  parent.add(group)
++}
++
+ function fillScene(parent, models, cells, wind) {
+   shoreRocks(parent, cells)
+   scatterGrass(parent, cells, wind)
+-  for (const { cell, spanX, spanZ, mid } of houseBlocks(cells)) structure(parent, models, 'house', spanX, spanZ, cell.level, ...mid, cell.variant, cell.roof)
++  plantTrees(parent, models, cells)
++  for (const { cell, index, spanX, spanZ, mid: [x, z] } of houseBlocks(cells)) {
++    const group = new THREE.Group()
++    structure(group, models, 'house', spanX, spanZ, cell.variant, cell.roof, index)
++    addLegacyGroup(parent, group, x, heights[cell.level], z)
++  }
+   const bridged = new Set()
+   cells.forEach((cell, index) => {
++    if (!['wall', 'tower', 'path', 'decor'].includes(cell.kind) || bridged.has(index)) return
+     const [x, z] = coord(index)
+     const [wx, wz] = position(x, z)
+-    const y = heights[cell.level]
+-    if (cell.kind === 'tree') {
+-      const object = modelAsset(models[stableRandom(index) > 0.36 ? 'willow' : 'bamboo'], 1 + stableRandom(index + 6) * 0.7)
+-      object.position.set(wx, y, wz)
+-      object.rotation.y = stableRandom(index + 5) * Math.PI * 2
+-      parent.add(object)
+-    }
+-    if (cell.kind === 'wall') wall(parent, cells, x, z, y)
++    const y = cell.level ? heights[cell.level] : WATER_LEVEL
++    const group = new THREE.Group()
++    if (cell.kind === 'wall') wall(group, cells, x, z)
+     if (cell.kind === 'tower') {
+-      if (cell.roof === 'stone') roundTower(parent, wx, y, wz, 1.1 + (cell.variant ?? 1) * 0.48)
+-      else structure(parent, models, 'tower', size, size, cell.level, wx, wz, cell.variant, cell.roof)
+-      addLantern(parent, wx + 0.55, y, wz + 0.55)
++      if (cell.roof === 'stone') roundTower(group, LEGACY.drum.towerBase + (cell.variant ?? 1) * LEGACY.drum.heightPerVariant)
++      else structure(group, models, 'tower', LEGACY_CELL, LEGACY_CELL, cell.variant, cell.roof)
++      addLantern(group, LEGACY.decor.towerLantern, LEGACY.decor.towerLantern)
+     }
+-    if (cell.kind === 'path') path(parent, cells, models, x, z, cell, bridged)
++    if (cell.kind === 'path') path(group, cells, models, x, z, cell, bridged)
+     if (cell.kind === 'decor') {
+-      addLantern(parent, wx + 0.25, y, wz)
+-      addFlowers(parent, wx - 0.32, y, wz + 0.11, index)
+-      addFlowers(parent, wx - 0.04, y, wz + 0.26, index + 17)
+-      const pot = modelAsset(models.jar, 0.38)
+-      pot.position.set(wx + 0.14, y, wz - 0.35)
+-      parent.add(pot)
++      addLantern(group, LEGACY.decor.lanternX, 0)
++      const [[ax, az], [bx, bz]] = LEGACY.decor.flowers
++      addFlowers(group, ax, 0, az, index)
++      addFlowers(group, bx, 0, bz, index + 17)
++      const [px, pz, width] = LEGACY.decor.jar
++      const pot = modelAsset(models.jar, width)
++      pot.position.set(px, 0, pz)
++      group.add(pot)
+     }
++    addLegacyGroup(parent, group, wx, y, wz)
+   })
+ }
+ 
+ function createWater(landTexture) {
+   const water = new THREE.ShaderMaterial({
++    fog: true,
+     uniforms: {
++      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+       uTime: { value: 0 }, uDay: { value: 1 }, uLand: { value: landTexture },
+     },
+     vertexShader: `
++      #include <fog_pars_vertex>
+       varying vec2 vWorld;
+       void main() {
+         vec4 world = modelMatrix * vec4(position,1.);
++        vec4 mvPosition = viewMatrix * world;
+         vWorld = world.xz;
+-        gl_Position = projectionMatrix * viewMatrix * world;
++        gl_Position = projectionMatrix * mvPosition;
++        #include <fog_vertex>
+       }`,
+     fragmentShader: `
++      #include <fog_pars_fragment>
+       varying vec2 vWorld;
+       uniform float uTime;
+       uniform float uDay;
+       uniform sampler2D uLand;
+       void main() {
+-        vec2 uv = vWorld / vec2(${(width * size).toFixed(3)}, ${(depth * size).toFixed(3)}) + .5;
++        vec2 mapSize = vec2(${MAP_WIDTH.toFixed(1)}, ${MAP_DEPTH.toFixed(1)});
++        vec2 uv = vWorld / mapSize + .5;
+         float shore = 0.;
+-        if(all(greaterThan(uv,vec2(.01))) && all(lessThan(uv,vec2(.99)))) {
+-          shore = max(max(texture2D(uLand,uv+vec2(.017,0.)).r, texture2D(uLand,uv-vec2(.017,0.)).r),
+-          max(texture2D(uLand,uv+vec2(0.,.019)).r, texture2D(uLand,uv-vec2(0.,.019)).r));
++        if(all(greaterThan(uv,vec2(0.))) && all(lessThan(uv,vec2(1.)))) {
++          vec2 offset = ${WATER.shoreSampleDistance.toFixed(2)} / mapSize;
++          shore = max(max(texture2D(uLand,uv+vec2(offset.x,0.)).r, texture2D(uLand,uv-vec2(offset.x,0.)).r),
++          max(texture2D(uLand,uv+vec2(0.,offset.y)).r, texture2D(uLand,uv-vec2(0.,offset.y)).r));
+         }
+-        vec2 p = vWorld;
++        vec2 p = vWorld * ${WATER.waveLengthFactor.toFixed(2)};
+         float wave = sin(p.x*2.2+p.y*2.6+uTime*1.5 + sin(p.y*.56-uTime*.65)) * sin(p.y*3.7-p.x*1.2+uTime);
+         float large = sin(p.y*.69+p.x*.53 + uTime*.34) * .5 + .5;
+         vec3 deep = mix(vec3(.022,.056,.102),vec3(.23,.51,.56),uDay);
+         vec3 light = mix(vec3(.063,.14,.22),vec3(.38,.65,.66),uDay);
+         vec3 hue = mix(deep,light,large*.35 + shore*.6);
+         hue += pow(max(0.,wave), 11.) * (.031+.045*uDay);
+-        hue = mix(hue, mix(vec3(.11,.19,.28), vec3(.67,.77,.73), uDay), smoothstep(34.,140.,length(p))*.72);
++        hue = mix(hue, mix(vec3(.11,.19,.28), vec3(.67,.77,.73), uDay), smoothstep(${WATER.hazeStart.toFixed(1)}, ${WATER.hazeEnd.toFixed(1)}, length(vWorld))*.72);
+         gl_FragColor = vec4(hue,1.);
++        #include <fog_fragment>
+       }`,
+   })
+-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(570, 570), water)
++  const plane = new THREE.Mesh(new THREE.PlaneGeometry(WATER.extent, WATER.extent), water)
+   plane.rotateX(-Math.PI / 2)
+-  plane.position.y = oceanHeight
++  plane.position.y = WATER_LEVEL
+   return plane
+ }
+ 
+@@ -526,7 +602,7 @@
+   const vertices = []
+   for (const index of indices) {
+     const [x, z] = coord(index)
+-    const y = Math.max(heights[cells[index].level] + 0.055, oceanHeight + 0.045)
++    const y = (cells[index].level ? heights[cells[index].level] : WATER_LEVEL) + TERRAIN.highlightLift
+     const [wx, wz] = position(x, z)
+     const s = size * 0.46
+     vertices.push(wx-s,y,wz-s, wx-s,y,wz+s, wx+s,y,wz+s, wx-s,y,wz-s, wx+s,y,wz+s, wx+s,y,wz-s)
+@@ -557,17 +633,17 @@
+ 
+   const scene = new THREE.Scene()
+   scene.background = new THREE.Color()
+-  scene.fog = new THREE.FogExp2(0xb2cbcb, 0.014)
++  scene.fog = new THREE.Fog(0xb2cbcb, FOG.near, FOG.far)
+   const sky = new THREE.HemisphereLight(0xfff1d1, 0x6c7b56, 2.0)
+   const sun = new THREE.DirectionalLight(0xffe2a7, 2.65)
+   sun.castShadow = true
+-  sun.shadow.mapSize.set(2048, 2048)
+-  Object.assign(sun.shadow.camera, { left: -23, right: 23, top: 23, bottom: -23, near: 0.5, far: 85 })
+-  sun.shadow.camera.updateProjectionMatrix()
++  sun.shadow.mapSize.set(SHADOW.mapSize, SHADOW.mapSize)
++  Object.assign(sun.shadow.camera, { near: SHADOW.near, far: SHADOW.far })
+   sun.shadow.bias = -0.00028
+-  sun.shadow.normalBias = 0.022
++  sun.shadow.normalBias = SHADOW.normalBias
+   sun.shadow.radius = 3
+-  scene.add(sky, sun)
++  const sunDirection = new THREE.Vector3(1, 1, 1).normalize()
++  scene.add(sky, sun, sun.target)
+ 
+   const pixels = new Uint8Array(tileCount)
+   const landTexture = new THREE.DataTexture(pixels, width, depth, THREE.RedFormat)
+@@ -576,9 +652,12 @@
+   const water = createWater(landTexture)
+   const wind = water.material.uniforms.uTime
+   scene.add(water)
+-  for (const [x, z, scale] of [[-34,-30,14],[-41,-23,12],[-22,-39,10],[28,-41,17],[36,-32,14],[43,-17,9],[-27,23,9],[32,22,8]]) {
++  for (const [x, z, scale] of BACKGROUND_PEAKS) {
+     const island = modelAsset(models.peak, scale, scale * 0.82, 0.52)
+-    island.position.set(x, -0.8, z)
++    island.position.set(x, PEAK_BASE_HEIGHT, z)
++    island.traverse(object => {
++      if (object.isMesh) object.castShadow = object.receiveShadow = false
++    })
+     scene.add(island)
+   }
+   const terrainMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })
+@@ -597,10 +676,10 @@
+     color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide,
+   }))
+   scene.add(highlight)
+-  const camera = new THREE.PerspectiveCamera(39, 1, 0.1, 270)
+-  const cameraDefaults = { azimuth: 0.48, pitch: 0.74, distance: 42 }
++  const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, CAMERA.near, CAMERA.far)
++  const cameraDefaults = { azimuth: CAMERA.azimuth, pitch: CAMERA.pitch, distance: CAMERA.defaultDistance }
+   const view = { ...cameraDefaults }
+-  const target = new THREE.Vector3(0, 0.35, 0)
++  const target = new THREE.Vector3(0, heights[1], 0)
+   const raycaster = new THREE.Raycaster()
+   const pointer = new THREE.Vector2()
+   const hit = new THREE.Vector3()
+@@ -612,10 +691,26 @@
+   let photoMode = false
+   let gesture = null
+   let focused = null
+-  let renderNeeded = true
+ 
++  function updateShadow() {
++    const halfExtent = THREE.MathUtils.clamp(view.distance * SHADOW.zoomFactor, SHADOW.minHalfExtent, SHADOW.maxHalfExtent)
++    const shadowCamera = sun.shadow.camera
++    Object.assign(shadowCamera, { left: -halfExtent, right: halfExtent, top: halfExtent, bottom: -halfExtent })
++    shadowCamera.updateProjectionMatrix()
++    sun.target.position.copy(target)
++    sun.position.copy(target).addScaledVector(sunDirection, SHADOW.lightDistance)
++    renderer.shadowMap.needsUpdate = true
++  }
++
++  function updateTargetHeight() {
++    const x = Math.round(target.x / size + (width - 1) / 2)
++    const z = Math.round(target.z / size + (depth - 1) / 2)
++    const level = neighbor(cells, x, z)?.level
++    target.y = level === undefined ? heights[1] : (level ? heights[level] : WATER_LEVEL)
++  }
++
+   function setView() {
+-    const distance = view.distance * Math.max(1, 1.05 / camera.aspect)
++    const distance = view.distance
+     camera.position.set(
+       target.x + Math.sin(view.azimuth) * Math.cos(view.pitch) * distance,
+       target.y + Math.sin(view.pitch) * distance,
+@@ -623,15 +718,16 @@
+     )
+     camera.lookAt(target)
+     camera.updateMatrixWorld(true)
+-    renderNeeded = true
++    updateShadow()
+   }
+ 
+   function resize() {
+     const w = Math.max(1, container.clientWidth)
+     const h = Math.max(1, container.clientHeight)
+     camera.aspect = w / h
+-    camera.setViewOffset(w, h, 0, Math.round(h * 0.065), w, h)
+-    scene.fog.density = 0.014 / Math.max(1, 1.05 / camera.aspect)
++    const halfFov = THREE.MathUtils.degToRad(CAMERA.fov / 2)
++    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(halfFov) / Math.min(1, camera.aspect)))
++    camera.updateProjectionMatrix()
+     renderer.setSize(w, h, false)
+     setView()
+   }
+@@ -658,7 +754,6 @@
+       propBounds.set(index, bounds.applyMatrix4(object.matrix))
+     })
+     renderer.shadowMap.needsUpdate = true
+-    renderNeeded = true
+   }
+ 
+   function ensureProp(id) {
+@@ -713,7 +808,6 @@
+     highlight.geometry = previewGeometry(indices, cells)
+     const selectedColor = mode === 'erase' || mode === 'lower' || invalid ? 0xe99a77 : 0xe3f7a9
+     highlight.material.color.setHex(selectedColor)
+-    renderNeeded = true
+   }
+ 
+   function pick(event) {
+@@ -723,8 +817,8 @@
+     raycaster.setFromCamera(pointer, camera)
+     let nearest = Infinity
+     let selected = null
+-    for (let level = 3; level >= 0; level -= 1) {
+-      plane.constant = -(level ? heights[level] : oceanHeight)
++    for (let level = heights.length - 1; level >= 0; level -= 1) {
++      plane.constant = -(level ? heights[level] : WATER_LEVEL)
+       if (!raycaster.ray.intersectPlane(plane, hit)) continue
+       const x = Math.round(hit.x / size + (width - 1) / 2)
+       const z = Math.round(hit.z / size + (depth - 1) / 2)
+@@ -757,7 +851,7 @@
+   }
+ 
+   function zoom(multiplier) {
+-    view.distance = THREE.MathUtils.clamp(view.distance * multiplier, 9.5, 75)
++    view.distance = THREE.MathUtils.clamp(view.distance * multiplier, CAMERA.minDistance, CAMERA.maxDistance)
+     setView()
+   }
+ 
+@@ -787,15 +881,16 @@
+     gesture.x = event.clientX
+     gesture.y = event.clientY
+     if (gesture.action === 'orbit') {
+-      view.azimuth -= deltaX * 0.007
+-      view.pitch = THREE.MathUtils.clamp(view.pitch + deltaY * 0.006, 0.12, 1.45)
++      view.azimuth -= deltaX * CAMERA.orbitRateX
++      view.pitch = THREE.MathUtils.clamp(view.pitch + deltaY * CAMERA.orbitRateY, CAMERA.minPitch, CAMERA.maxPitch)
+       setView()
+     } else if (gesture.action === 'pan') {
+-      const rate = view.distance * 0.0017
++      const rate = CAMERA.panRate * 2 * view.distance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.max(1, container.clientHeight)
+       target.x += (-deltaX * Math.cos(view.azimuth) + deltaY * Math.sin(view.azimuth)) * rate
+       target.z += (deltaX * Math.sin(view.azimuth) + deltaY * Math.cos(view.azimuth)) * rate
+-      target.x = THREE.MathUtils.clamp(target.x, -22, 22)
+-      target.z = THREE.MathUtils.clamp(target.z, -22, 22)
++      target.x = THREE.MathUtils.clamp(target.x, -MAP_WIDTH / 2, MAP_WIDTH / 2)
++      target.z = THREE.MathUtils.clamp(target.z, -MAP_DEPTH / 2, MAP_DEPTH / 2)
++      updateTargetHeight()
+       setView()
+     } else {
+       const index = pick(event)
+@@ -824,12 +919,12 @@
+   container.addEventListener('pointerleave', () => { if (!gesture) select(null) })
+   container.addEventListener('wheel', event => {
+     event.preventDefault()
+-    zoom(event.deltaY > 0 ? 1.11 : 0.90)
++    zoom(event.deltaY > 0 ? CAMERA.wheelOut : CAMERA.wheelIn)
+   }, { passive: false })
+   container.addEventListener('keydown', event => {
+     if (!cells.length || photoMode || orbitMode || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(event.key)) return
+     event.preventDefault()
+-    const index = focused ?? indexOf(9, 8)
++    const index = focused ?? indexOf(Math.floor(width / 2), Math.floor(depth / 2))
+     const [x, z] = coord(index)
+     if (event.key === 'Enter' || event.key === ' ') onStroke([index])
+     if (event.key === 'ArrowUp') select(indexOf(x, Math.max(0, z - 1)))
+@@ -838,12 +933,8 @@
+     if (event.key === 'ArrowRight') select(indexOf(Math.min(width - 1, x + 1), z))
+   })
+ 
+-  let lastFrame = -1000
+   function tick(timestamp) {
+     requestAnimationFrame(tick)
+-    if (!renderNeeded && timestamp - lastFrame < 40) return
+-    lastFrame = timestamp
+-    renderNeeded = false
+     wind.value = timestamp / 1000
+     renderer.render(scene, camera)
+   }
+@@ -852,6 +943,8 @@
+   return {
+     setCells(next) {
+       cells = next
++      updateTargetHeight()
++      setView()
+       terrain.geometry.dispose()
+       terrain.geometry = landscape(cells)
+       cells.forEach((cell, index) => { pixels[index] = cell.level ? 255 : 0 })
+@@ -882,14 +975,15 @@
+       sky.intensity = 0.59 + 1.51 * day
+       sun.color.setHex(0x9bb4f3).lerp(color.setHex(warmth > 0.54 ? 0xffb471 : 0xffead3), day)
+       sun.intensity = 0.22 + 2.3 * day
+-      sun.position.set(Math.cos(phase) * 30, 15 + Math.abs(elevation) * 23, 10)
++      sunDirection.set(Math.cos(phase) * 30, 15 + Math.abs(elevation) * 23, 10).normalize()
++      updateShadow()
+       windowMat.emissiveIntensity = 1.3 * (1 - day) + 0.04
+-      renderer.shadowMap.needsUpdate = true
+     },
+     zoom,
+     resetView() {
+       Object.assign(view, cameraDefaults)
+-      target.set(0, 0.35, 0)
++      target.set(0, heights[1], 0)
++      updateTargetHeight()
+       setView()
+     },
+     capture() {
+diff -ruN a/test/scale.test.mjs b/test/scale.test.mjs
+--- a/test/scale.test.mjs	1970-01-01 08:00:00
++++ b/test/scale.test.mjs	2026-11-30 10:07:06
+@@ -0,0 +1,44 @@
++import assert from 'node:assert/strict'
++import test from 'node:test'
++import { CELL, GRID_D, GRID_W, LEVEL_HEIGHTS, WATER_LEVEL } from '../src/scale.mjs'
++import { depth, heights, indexOf, newIsland, position, restore, size, width } from '../src/rules.mjs'
++
++test('the grid and terrain levels use metres', () => {
++  assert.equal(CELL, 4)
++  assert.equal(GRID_W, 80)
++  assert.equal(GRID_D, 72)
++  assert.deepEqual(LEVEL_HEIGHTS, [0, 1.2, 4.2, 7.2])
++  assert.ok(WATER_LEVEL < LEVEL_HEIGHTS[0])
++  assert.deepEqual([width, depth, size, heights], [GRID_W, GRID_D, CELL, LEVEL_HEIGHTS])
++})
++
++test('the initial island has land, a plateau, seeded trees and a water border', () => {
++  const cells = newIsland()
++  assert.equal(cells.length, 80 * 72)
++  const landRatio = cells.filter(cell => cell.level > 0).length / cells.length
++  assert.ok(landRatio >= 0.55 && landRatio <= 0.8, `land ratio: ${landRatio}`)
++  assert.ok(cells.some(cell => cell.level === 2))
++  assert.equal(cells.filter(cell => cell.kind === 'tree' && cell.level > 0).length, 40)
++  assert.deepEqual(newIsland(), cells)
++  for (let x = 0; x < width; x += 1) {
++    assert.equal(cells[indexOf(x, 0)].level, 0)
++    assert.equal(cells[indexOf(x, depth - 1)].level, 0)
++  }
++  for (let z = 0; z < depth; z += 1) {
++    assert.equal(cells[indexOf(0, z)].level, 0)
++    assert.equal(cells[indexOf(width - 1, z)].level, 0)
++  }
++})
++
++test('opposite cell centres are spaced four metres per grid step', () => {
++  const [x1, z1] = position(0, 0)
++  const [x2, z2] = position(79, 71)
++  assert.deepEqual([x2 - x1, z2 - z1], [79 * 4, 71 * 4])
++})
++
++test('restore rejects saves with a different grid size', () => {
++  const cells = newIsland()
++  assert.deepEqual(restore(JSON.stringify({ cells, hour: 12 })), { cells, hour: 12 })
++  assert.equal(restore(JSON.stringify({ cells: cells.slice(0, 19 * 17), hour: 12 })), null)
++  assert.equal(restore(JSON.stringify({ cells: [...cells, { level: 0 }], hour: 12 })), null)
++})
